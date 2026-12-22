@@ -21,6 +21,9 @@ build before you install a published one.
 
 `dx` turns the classes into Android's format, so the app's sources must not use lambdas or method references.
 
+For a release, put the signed file in `release/FrameDuplicate-<version>.apk` (only the newest one is kept there). GitHub
+adds it to the release as `FrameDuplicate-Android.apk`, the name the updater looks for.
+
 ## Where things are
 
 - `src`: the app. `FrameEngine` owns the OpenGL thread, `GlPipeline` finds the motion and draws, `CaptureService` runs a
