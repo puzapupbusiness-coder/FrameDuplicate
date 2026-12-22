@@ -1,0 +1,58 @@
+name: Build
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+jobs:
+  # New files can be sent as one upload.zip through the website
+  unpack:
+    runs-on: ubuntu-latest
+    permissions: { contents: write }
+    steps:
+      - uses: actions/checkout@v4
+      - if: github.event_name != 'pull_request'
+        run: |
+          [ -f upload.zip ] || exit 0
+          mv upload.zip /tmp/ && mv .github/workflows /tmp/workflows
+          git rm -rfq . && unzip -qo /tmp/upload.zip
+          mkdir -p .github && rm -rf .github/workflows && mv /tmp/workflows .github/workflows
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A && git commit -qm "FrameDuplicate $(cat VERSION)" && git push -q
+  windows:
+    needs: unpack
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: "${{ github.event_name == 'pull_request' && github.ref || 'main' }}" }
+      - run: sudo apt-get update && sudo apt-get install -y g++-mingw-w64-x86-64-posix
+      - run: |
+          bash windows/build.sh > log 2>&1 || { cat log; echo "::error::$(tail -c 3000 log | sed ':a;N;$!ba;s/%/%25/g;s/\n/%0A/g')"; exit 1; }
+          mkdir -p dist p/FrameDuplicate
+          cp windows/out/FrameDuplicate.exe LICENSE windows/res/fonts/OFL-Inter.txt p/FrameDuplicate/
+          (cd p && zip -qr ../dist/FrameDuplicate-Windows.zip FrameDuplicate)
+      - uses: actions/upload-artifact@v4
+        with: { name: windows, path: dist/ }
+  mac:
+    needs: unpack
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: "${{ github.event_name == 'pull_request' && github.ref || 'main' }}" }
+      - run: bash mac/ci.sh
+      - uses: actions/upload-artifact@v4
+        with: { name: mac, path: dist/ }
+  # A new number in VERSION makes a new release
+  release:
+    needs: [windows, mac]
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions: { contents: write }
+    env: { GH_TOKEN: "${{ github.token }}" }
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: main }
+      - uses: actions/download-artifact@v4
+        with: { path: dist, merge-multiple: true }
+      - run: bash .github/release.sh
