@@ -56,9 +56,18 @@ let source = try String(contentsOfFile: CommandLine.arguments[1], encoding: .utf
 let pipeline = try Pipeline(shaderSource: source, pixelFormat: .bgra8Unorm)
 print("GPU:", pipeline.device.name)
 
+// Copied out by the GPU: reading a texture directly gives nothing on some Intel Macs
+let queue = pipeline.device.makeCommandQueue()!
+let copy = pipeline.device.makeBuffer(length: W * H * 4, options: .storageModeShared)!
 func quality(_ out: MTLTexture, _ shift: Int) -> (world: Double, hud: Double) {
-    var d = [UInt8](repeating: 0, count: W * H * 4)
-    out.getBytes(&d, bytesPerRow: W * 4, from: MTLRegionMake2D(0, 0, W, H), mipmapLevel: 0)
+    let cb = queue.makeCommandBuffer()!, blit = cb.makeBlitCommandEncoder()!
+    blit.copy(from: out, sourceSlice: 0, sourceLevel: 0, sourceOrigin: MTLOrigin(x: 0, y: 0, z: 0),
+              sourceSize: MTLSize(width: W, height: H, depth: 1),
+              to: copy, destinationOffset: 0, destinationBytesPerRow: W * 4, destinationBytesPerImage: W * H * 4)
+    blit.endEncoding()
+    cb.commit()
+    cb.waitUntilCompleted()
+    let d = copy.contents().assumingMemoryBound(to: UInt8.self)
     var e = [0.0, 0.0], n = [0.0, 0.0]
     for y in 0..<H { for x in 0..<W {
         let k = isHud(x, y) ? 1 : 0, v = Double(d[(y * W + x) * 4]) - Double(pixel(x, y, shift))
@@ -70,7 +79,7 @@ func quality(_ out: MTLTexture, _ shift: Int) -> (world: Double, hud: Double) {
 }
 let desc = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: W, height: H, mipmapped: false)
 desc.usage = [.renderTarget, .shaderRead]
-desc.storageMode = .shared
+desc.storageMode = .private
 let out = pipeline.device.makeTexture(descriptor: desc)!
 
 for (speed, step) in [(12, 3), (60, 3), (12, 1), (12, 2)] {
