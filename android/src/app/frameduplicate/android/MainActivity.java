@@ -26,15 +26,23 @@ import android.widget.CompoundButton;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
+import android.widget.SeekBar;
 import android.widget.Switch;
 import android.widget.TextView;
 
-/** The one screen of the app. It is built again whenever something changes: there is not much of it. */
+import java.util.Arrays;
+
+/** The screen of the app, two pages. It is built again whenever something changes: there is not much of it. */
 public final class MainActivity extends Activity implements CaptureService.Watcher {
     private static final int CAPTURE = 1;
     private static final int BLUE = 0xFF0A84FF, INDIGO = 0xFF5E5CE6, RED = 0xFFFF453A, CRIMSON = 0xFFD9264F, GREEN = 0xFF30D158;
     private static final int WHITE = 0xFFFFFFFF, SOFT = 0x99FFFFFF, FAINT = 0x66FFFFFF, CARD = 0x14FFFFFF, LINE = 0x1FFFFFFF;
-    private static final int[] MULTIPLIERS = {2, 3, 4, 6, 0};
+    private static final int[] MULTIPLIERS = {1, 2, 3, 4, 6, 0};
+    // Sharpening, vibrance, contrast, brighter dark areas
+    private static final int[][] PRESETS = {{0, 0, 0, 0}, {60, 0, 0, 0}, {40, 45, 20, 0}, {30, 0, 0, 60}};
+    private static final Text[] PRESET_NAMES = {Text.PRESET_OFF, Text.PRESET_SHARP, Text.PRESET_VIVID, Text.PRESET_DARK};
+    private static final Text[] PRESET_SUBS = {Text.PRESET_OFF_SUB, Text.PRESET_SHARP_SUB, Text.PRESET_VIVID_SUB, Text.PRESET_DARK_SUB};
+    private static final Text[] SLIDERS = {Text.SHARPENING, Text.VIBRANCE, Text.CONTRAST, Text.SHADOWS};
 
     private Prefs prefs;
     private Updater updater;
@@ -42,11 +50,14 @@ public final class MainActivity extends Activity implements CaptureService.Watch
     private LinearLayout page;
     private TextView gameNumber, shownNumber, asideText;
     private boolean drawnRunning;
+    private boolean onPicture;          // the second page
+    private boolean dragging;           // a slider is held: do not build the page again under the finger
 
     @Override
     protected void onCreate(Bundle saved) {
         super.onCreate(saved);
         prefs = new Prefs(this);
+        onPicture = saved != null && saved.getBoolean("onPicture");
         updater = Updater.get(this);
         final ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true);
@@ -79,6 +90,12 @@ public final class MainActivity extends Activity implements CaptureService.Watch
         final ViewGroup.LayoutParams p = page.getLayoutParams();
         p.width = Math.min(getResources().getDisplayMetrics().widthPixels, dp(560));
         page.setLayoutParams(p);
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle to) {
+        super.onSaveInstanceState(to);
+        to.putBoolean("onPicture", onPicture);
     }
 
     @Override
@@ -128,6 +145,7 @@ public final class MainActivity extends Activity implements CaptureService.Watch
     @Override
     public void onSession() {
         final CaptureService s = CaptureService.running;
+        if (onPicture && s != null && drawnRunning) return;         // no numbers on that page
         if (s == null != !drawnRunning || s == null || gameNumber == null) {
             build();
             return;
@@ -156,6 +174,7 @@ public final class MainActivity extends Activity implements CaptureService.Watch
     }
 
     private void build() {
+        if (dragging) return;
         tr = prefs.turkish();
         final CaptureService s = CaptureService.running;
         drawnRunning = s != null;
@@ -164,6 +183,14 @@ public final class MainActivity extends Activity implements CaptureService.Watch
         page.setPadding(dp(20), dp(20), dp(20), dp(24));
 
         head();
+        tabs();
+        if (onPicture) {
+            presets();
+            sliders();
+            startButton(s);
+            page.addView(space(text(say(Text.PICTURE_LIVE), 13, SOFT, false), 10, 4));
+            return;
+        }
         if (s != null) {
             running(s);
         } else {
@@ -175,13 +202,7 @@ public final class MainActivity extends Activity implements CaptureService.Watch
             permissions();
         }
         multiplier();
-        button(page, say(s != null ? Text.STOP : Text.START), s != null ? RED : BLUE, s != null ? CRIMSON : INDIGO, 54,
-                s != null || OverlayService.instance != null, new View.OnClickListener() {
-                    @Override
-                    public void onClick(View v) {
-                        startOrStop();
-                    }
-                });
+        startButton(s);
         if (s == null) {
             page.addView(space(text(say(OverlayService.instance != null ? Text.START_HINT : Text.NEEDS_OVERLAY), 13, SOFT, false), 10, 4));
         }
@@ -190,9 +211,136 @@ public final class MainActivity extends Activity implements CaptureService.Watch
         foot();
     }
 
+    private void startButton(CaptureService s) {
+        button(page, say(s != null ? Text.STOP : Text.START), s != null ? RED : BLUE, s != null ? CRIMSON : INDIGO, 54,
+                s != null || OverlayService.instance != null, new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        startOrStop();
+                    }
+                });
+    }
+
+    private void tabs() {
+        final LinearLayout bar = segments();
+        for (int i = 0; i < 2; ++i) {
+            final boolean picture = i == 1;
+            segment(bar, say(picture ? Text.TAB_PICTURE : Text.TITLE), onPicture == picture, 1, new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    onPicture = picture;
+                    build();
+                    ((ScrollView) page.getParent().getParent()).scrollTo(0, 0);
+                }
+            });
+        }
+        page.addView(space(bar, 0, 16));
+    }
+
+    private LinearLayout segments() {
+        final LinearLayout bar = row();
+        bar.setBackground(round(0x33000000, 24, LINE));
+        bar.setPadding(dp(3), dp(3), dp(3), dp(3));
+        return bar;
+    }
+
+    private void segment(LinearLayout bar, String label, boolean on, float weight, View.OnClickListener l) {
+        final TextView t = text(label, 14, on ? WHITE : SOFT, true);
+        t.setGravity(Gravity.CENTER);
+        t.setSingleLine();
+        t.setSelected(on);
+        if (on) t.setBackground(round(0x59FFFFFF, 21, 0x66FFFFFF));
+        t.setOnClickListener(l);
+        bar.addView(t, new LinearLayout.LayoutParams(0, dp(42), weight));
+    }
+
+    // ---------------------------------------------------------------- the second page
+
+    private void presets() {
+        final int[] now = prefs.picture();
+        int chosen = -1;
+        for (int i = 0; i < PRESETS.length; ++i) if (Arrays.equals(PRESETS[i], now)) chosen = i;
+        page.addView(space(text(say(Text.PRESETS) + (chosen < 0 ? "  ·  " + say(Text.CUSTOM) : ""), 12, SOFT, true), 0, 8));
+        LinearLayout row = null;
+        for (int i = 0; i < PRESETS.length; ++i) {
+            if (i % 2 == 0) page.addView(space(row = row(), 0, 10));
+            final int[] values = PRESETS[i];
+            final boolean on = i == chosen;
+            final LinearLayout c = new LinearLayout(this);
+            c.setOrientation(LinearLayout.VERTICAL);
+            c.setPadding(dp(16), dp(16), dp(12), dp(16));
+            c.setMinimumHeight(dp(92));
+            c.setSelected(on);
+            c.setBackground(ripple(round(on ? 0x590A84FF : CARD, 20, on ? 0xFF409CFF : LINE)));
+            c.addView(text(say(PRESET_NAMES[i]), 18, WHITE, true));
+            c.addView(space(text(say(PRESET_SUBS[i]), 13, SOFT, false), 4, 0));
+            c.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    prefs.setPicture(values);
+                    apply();
+                    build();
+                }
+            });
+            final LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, -1, 1);
+            if (i % 2 == 1) p.leftMargin = dp(10);
+            row.addView(c, p);
+        }
+    }
+
+    private void sliders() {
+        page.addView(space(text(say(Text.ADJUST), 12, SOFT, true), 8, 8));
+        final LinearLayout c = card(page, CARD);
+        final int[] now = prefs.picture();
+        for (int i = 0; i < SLIDERS.length; ++i) {
+            final int which = i;
+            final LinearLayout row = row();
+            row.addView(text(say(SLIDERS[i]), 15, WHITE, false), new LinearLayout.LayoutParams(0, -2, 1));
+            final TextView number = text(percent(now[i]), 15, SOFT, true);
+            row.addView(number);
+            c.addView(space(row, i == 0 ? 0 : 10, 0));
+            final SeekBar bar = new SeekBar(this);
+            bar.setMax(100);
+            bar.setProgress(now[i]);
+            bar.setContentDescription(say(SLIDERS[i]));
+            bar.setProgressTintList(ColorStateList.valueOf(BLUE));
+            bar.setThumbTintList(ColorStateList.valueOf(WHITE));
+            bar.setPadding(dp(12), dp(10), dp(12), dp(10));
+            bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+                @Override
+                public void onProgressChanged(SeekBar b, int value, boolean user) {
+                    if (!user) return;
+                    final int[] v = prefs.picture();
+                    v[which] = value;
+                    prefs.setPicture(v);
+                    number.setText(percent(value));
+                    apply();
+                }
+
+                @Override
+                public void onStartTrackingTouch(SeekBar b) {
+                    dragging = true;
+                }
+
+                @Override
+                public void onStopTrackingTouch(SeekBar b) {
+                    dragging = false;
+                    build();
+                }
+            });
+            c.addView(bar);
+        }
+    }
+
+    private String percent(int v) {
+        return tr ? "%" + v : v + "%";
+    }
+
+    // ---------------------------------------------------------------- the first page
+
     private void head() {
         final LinearLayout row = row();
-        final TextView title = text(say(Text.TITLE), 26, WHITE, true);
+        final TextView title = text(say(onPicture ? Text.PICTURE : Text.TITLE), 26, WHITE, true);
         row.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
         final TextView language = text(tr ? "TR" : "EN", 13, WHITE, true);
         language.setGravity(Gravity.CENTER);
@@ -208,7 +356,7 @@ public final class MainActivity extends Activity implements CaptureService.Watch
         });
         row.addView(language);
         page.addView(row);
-        page.addView(space(text(say(Text.SUB), 14, SOFT, false), 2, 14));
+        page.addView(space(text(say(onPicture ? Text.PICTURE_SUB : Text.SUB), 14, SOFT, false), 2, 14));
     }
 
     private void running(CaptureService s) {
@@ -307,17 +455,10 @@ public final class MainActivity extends Activity implements CaptureService.Watch
 
     private void multiplier() {
         page.addView(space(text(say(Text.MULTIPLIER), 12, SOFT, true), 6, 8));
-        final LinearLayout bar = row();
-        bar.setBackground(round(0x33000000, 24, LINE));
-        bar.setPadding(dp(3), dp(3), dp(3), dp(3));
+        final LinearLayout bar = segments();
         for (final int m : MULTIPLIERS) {
-            final boolean on = prefs.multiplier() == m;
-            final TextView t = text(m == 0 ? say(Text.AUTO) : m + "x", 15, on ? WHITE : SOFT, true);
-            t.setGravity(Gravity.CENTER);
-            t.setSingleLine();
-            t.setSelected(on);
-            if (on) t.setBackground(round(0x59FFFFFF, 21, 0x66FFFFFF));
-            t.setOnClickListener(new View.OnClickListener() {
+            final String label = m == 0 ? say(Text.AUTO) : m == 1 ? say(Text.MULTIPLIER_OFF) : m + "x";
+            segment(bar, label, prefs.multiplier() == m, m == 0 ? 1.9f : m == 1 ? 1.5f : 1, new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
                     prefs.setMultiplier(m);
@@ -325,12 +466,11 @@ public final class MainActivity extends Activity implements CaptureService.Watch
                     build();
                 }
             });
-            bar.addView(t, new LinearLayout.LayoutParams(0, dp(42), m == 0 ? 1.5f : 1));
         }
         page.addView(bar);
         final int hz = Math.round(fastest());
         final boolean auto = prefs.multiplier() == 0;
-        final String hint = String.format(say(auto ? Text.AUTO_HINT : Text.FIXED_HINT), auto && prefs.halfRate() ? hz / 2 : hz);
+        final String hint = prefs.multiplier() == 1 ? say(Text.OFF_HINT) : String.format(say(auto ? Text.AUTO_HINT : Text.FIXED_HINT), auto && prefs.halfRate() ? hz / 2 : hz);
         page.addView(space(text(hint, 13, SOFT, false), 8, 14));
     }
 

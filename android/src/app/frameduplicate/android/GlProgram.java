@@ -78,6 +78,11 @@ final class GlProgram {
         return this;
     }
 
+    GlProgram set(String name, float x, float y, float z, float w) {
+        GLES31.glUniform4f(place(name), x, y, z, w);
+        return this;
+    }
+
     GlProgram matrix(String name, float[] m) {
         GLES31.glUniformMatrix4fv(place(name), 1, false, m, 0);
         return this;

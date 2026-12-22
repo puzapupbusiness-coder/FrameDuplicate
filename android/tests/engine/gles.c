@@ -271,6 +271,10 @@ F(void, glUniform1i)(JNIEnv *env, jclass k, jint a, jint b) {
     glUniform1i(a, b);
 }
 
+F(void, glUniform4f)(JNIEnv *env, jclass k, jint a, jfloat b, jfloat c, jfloat d, jfloat e) {
+    glUniform4f(a, b, c, d, e);
+}
+
 F(void, glUniform2f)(JNIEnv *env, jclass k, jint a, jfloat b, jfloat c) {
     glUniform2f(a, b, c);
 }

@@ -63,6 +63,7 @@ final class FrameEngine {
     private int width, height;
     private int multiplier;
     private boolean halfRate;
+    private final int[] look = new int[4];               // guarded by this
     private boolean broken;
     private boolean polling;
     private double refresh = 1.0 / 60;
@@ -91,6 +92,8 @@ final class FrameEngine {
             openContext();
             pipeline = new GlPipeline(new GlPipeline.Shaders() { @Override public String read(String name) { return FrameEngine.this.read(name); } });
             copy = GlProgram.draw("copy", "#version 310 es\n" + read("full.vert.glsl"), "#version 310 es\n" + read("copy.frag.glsl"));
+            pipeline.setOff(mult == 1);
+            applyPicture();
             openCapture();
             setOutput(output, w, h);
             statsTime = System.nanoTime();
@@ -106,7 +109,24 @@ final class FrameEngine {
         if (handler != null) handler.post(new Runnable() { @Override public void run() {
             multiplier = mult;
             halfRate = half;
+            if (pipeline != null) pipeline.setOff(mult == 1);
         }});
+    }
+
+    /** Sharpening, vibrance, contrast, brighter dark areas: 0..100 each. Any time, also before start(). */
+    synchronized void setPicture(int sharpness, int vibrance, int contrast, int shadows) {
+        look[0] = sharpness;
+        look[1] = vibrance;
+        look[2] = contrast;
+        look[3] = shadows;
+        if (handler != null) handler.post(guard(new Work() { @Override public void run() throws Exception { applyPicture(); }}));
+    }
+
+    private void applyPicture() {
+        if (pipeline == null) return;
+        int[] v;
+        synchronized (this) { v = look.clone(); }
+        pipeline.setPicture(v[0] / 100f, v[1] / 100f, v[2] / 100f, v[3] / 100f);
     }
 
     void stop() {

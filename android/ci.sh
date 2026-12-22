@@ -45,5 +45,9 @@ grep '^ok\|^FAIL' build/log | say notice
   }
   game app.fdtest.game "Test Game" game
   game app.frameboost.old "Older FrameBoost" old
+  rm -rf build/eyes; mkdir -p build/eyes/src
+  cp tests/emulator/eyes/AndroidManifest.xml build/eyes/
+  cp tests/emulator/eyes/Eyes.java build/eyes/src/
+  package build/eyes
 } > build/log 2>&1
 echo "built: $(ls out)"

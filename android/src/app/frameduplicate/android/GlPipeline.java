@@ -148,12 +148,15 @@ final class GlPipeline {
     private float shownT = -1;
     private boolean skipped;
     private int captured, presented;
+    private boolean off;                                            // no pictures in between: nothing to analyse
+    private float sharpness, vibrance, contrast, shadows;
 
     GlPipeline(Shaders shaders) {
         String version = "#version 310 es\n", common = shaders.read("common.glsl"), match = shaders.read("match.glsl");
         for (String n : new String[] {"luma", "down", "same", "begin", "global", "flow", "stats", "hud", "pin", "rescale", "select", "median"})
             programs.put(n, GlProgram.compute(n, version + common + (n.equals("select") || n.equals("median") ? match : "") + shaders.read(n + ".glsl")));
         programs.put("warp", GlProgram.draw("warp", version + shaders.read("full.vert.glsl"), version + common + shaders.read("warp.frag.glsl")));
+        programs.put("enhance", GlProgram.draw("enhance", version + shaders.read("full.vert.glsl"), version + shaders.read("enhance.frag.glsl")));
         String extensions = GLES31.glGetString(GLES31.GL_EXTENSIONS);
         canTime = extensions != null && extensions.contains("GL_EXT_disjoint_timer_query");
         GLES31.glGenFramebuffers(1, frameBuffer, 0);
@@ -175,6 +178,18 @@ final class GlPipeline {
     void check(String where) {
         int e = GLES31.glGetError();
         if (e != GLES31.GL_NO_ERROR) throw new GlProgram.Failure("OpenGL error 0x" + Integer.toHexString(e) + " (" + where + ")");
+    }
+
+    /** True: every game picture is shown once, without motion analysis */
+    void setOff(boolean v) { off = v; }
+
+    /** The picture page, each 0..1. All zero: the extra pass is left out. */
+    void setPicture(float sharp, float vivid, float contrasty, float bright) {
+        sharpness = sharp;
+        vibrance = vivid;
+        contrast = contrasty;
+        shadows = bright;
+        redraw();
     }
 
     // ---------------------------------------------------------------- new pictures
@@ -321,6 +336,15 @@ final class GlPipeline {
         // After a change of the analysis size the older picture has the wrong pyramid: make it again
         p.lumaA = a.pyramid.sizes == s ? a.pyramid.keep() : makePyramid(a.picture.tex[0], s);
         p.a = a;                                    // takes over the reference
+        if (off && running.isEmpty()) {             // work already on its way must stay in order
+            p.blank = true;
+            p.hold = false;
+            p.vectors = none;
+            p.pin = nonePin;
+            p.stats = noStats;
+            ready(p, now);
+            return;
+        }
         p.ab = new GlPool.Tex[s.n];
         p.ba = new GlPool.Tex[s.n];
         for (int i = 0; i < s.n; i++) {
@@ -398,10 +422,16 @@ final class GlPipeline {
             GLES31.glGetIntegerv(GPU_DISJOINT, v, 0);
             if (known && v[0] == 0 && sum > 0) cost = sum;
         }
+        ready(p, now);
+        manage(cost);
+    }
+
+    private void ready(Pair p, double now) {
         pairs.add(p);
         if (pairs.size() > 8) drop(pairs.remove(0));
-        if (!p.hold) pacer.arrived(Math.min(Math.max(now - p.a.time, 0), LONGEST));
-        manage(cost);
+        // Without pictures in between nothing has to wait for the next one: show it as soon as it is there
+        double from = p.blank ? p.b.time : p.a.time;
+        if (!p.hold) pacer.arrived(Math.min(Math.max(now - from, 0), LONGEST));
     }
 
     /** Too heavy for this phone while the game runs: analyse a smaller picture. Room to spare: go back up. */
@@ -559,6 +589,7 @@ final class GlPipeline {
         if (c < p.b.time) {
             double phase = Math.min(Math.max((c - p.a.time) / (p.b.time - p.a.time), 0), 1);
             if (p.hold) phase = 0;
+            else if (p.blank) phase = 1;            // Off: the newer one, at once
             else if (multiplier > 0) phase = Math.floor(phase * multiplier + 0.001) / multiplier;
             t = (float) phase;
         }
@@ -566,8 +597,26 @@ final class GlPipeline {
         if (drawing.size() >= 2 || (shownId == id && Math.abs(shownT - t) < 0.002f)) return false;
         shownId = id;
         shownT = t;
-        warp(p, t, w, h, true);
+        picture(p, t, w, h);
         return true;
+    }
+
+    private void picture(Pair p, float t, int w, int h) {
+        if (sharpness <= 0 && vibrance <= 0 && contrast <= 0 && shadows <= 0) {
+            warp(p, t, w, h, true);
+            return;
+        }
+        int[] target = new int[1];
+        GLES31.glGetIntegerv(GLES31.GL_FRAMEBUFFER_BINDING, target, 0);
+        GlPool.Tex plain = pool.texture(GLES31.GL_RGBA8, w, h);
+        GLES31.glBindFramebuffer(GLES31.GL_FRAMEBUFFER, frameBuffer[0]);
+        GLES31.glFramebufferTexture2D(GLES31.GL_FRAMEBUFFER, GLES31.GL_COLOR_ATTACHMENT0, GLES31.GL_TEXTURE_2D, plain.id, 0);
+        warp(p, t, w, h, false);
+        GLES31.glBindFramebuffer(GLES31.GL_FRAMEBUFFER, target[0]);
+        programs.get("enhance").use().set("amount", sharpness, vibrance, contrast, shadows).set("flip", 1);
+        bindTextures(plain);
+        drawTriangle();
+        pool.give(plain);
     }
 
     /** After the picture from draw() was handed to the display */

@@ -53,11 +53,12 @@ jobs:
         with: { ref: "${{ github.event_name == 'pull_request' && github.ref || 'main' }}" }
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 21 }
-      - run: sudo apt-get update && sudo apt-get install -y aapt zipalign apksigner dalvik-exchange imagemagick
+      - run: sudo apt-get update && sudo apt-get install -y aapt zipalign apksigner dalvik-exchange imagemagick xvfb libgl1-mesa-dri libegl1 libgles2 libpulse0
       - run: bash android/ci.sh
       - run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - run: bash android/tests/emulator/probe.sh
       - uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 34

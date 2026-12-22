@@ -1,6 +1,5 @@
 """Drives the test build in an emulator the way a person would, and reports what happened as GitHub annotations."""
 import base64, functools, hashlib, http.server, json, os, re, subprocess, sys, tempfile, threading, time
-import xml.etree.ElementTree as ET
 
 APP = "app.frameduplicate.android"
 HERE = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
@@ -57,39 +56,46 @@ class Log:
             time.sleep(0.5)
 
 
-shots = 0
+kept = []
 
 
 def picture(title):
-    """A small screenshot inside an annotation"""
-    global shots
-    shots += 1
-    if shots > 8:
-        return
-    try:
-        png = adb("exec-out", "screencap", "-p", binary=True)
-        with tempfile.TemporaryDirectory() as d:
-            p, j = d + "/a.png", d + "/a.jpg"
-            open(p, "wb").write(png)
-            subprocess.run(["convert", p, "-resize", "520x520", "-quality", "45", j], check=True, timeout=30)
-            annotate("notice", "PICTURE %s\n%s" % (title, base64.b64encode(open(j, "rb").read()).decode()))
-    except Exception as e:
-        print("no picture:", e)
+    kept.append((title, adb("exec-out", "screencap", "-p", binary=True)))
+    print("picture:", title, flush=True)
+
+
+def show_pictures():
+    """All screenshots on one sheet, in annotations. GitHub cuts one after 4096 bytes and keeps ten of each kind."""
+    with tempfile.TemporaryDirectory() as d:
+        names = []
+        for i, (title, png) in enumerate(kept[:14]):
+            names.append("%s/%02d.png" % (d, i))
+            open(names[-1], "wb").write(png)
+        for size, quality in ((460, 45), (400, 40), (340, 35), (300, 25), (240, 20)):
+            subprocess.run(["montage", *names, "-tile", "7x", "-geometry", "%dx%d+3+3" % (size, size), "-background", "gray", "-quality", str(quality), d + "/all.webp"],
+                           check=True, timeout=90)
+            text = base64.b64encode(open(d + "/all.webp", "rb").read()).decode()
+            if len(text) < 17 * 3900:
+                break
+    for i in range(0, len(text), 3900):
+        annotate("notice" if i < 8 * 3900 else "warning", "SHEET %02d %s" % (i // 3900, text[i:i + 3900]))
+    print("sheet:", ", ".join("%d %s" % (i + 1, t) for i, (t, _) in enumerate(kept)))
 
 
 def nodes():
-    sh("uiautomator dump /sdcard/w.xml >/dev/null 2>&1")
-    text = sh("cat /sdcard/w.xml")
-    i = text.find("<?xml")
+    """[text, description, enabled, left, top, right, bottom] of all that can be seen"""
+    m = re.search(r"INSTRUMENTATION_RESULT: screen=(.*)", sh("am instrument -w app.fdtest.eyes/fdtest.Eyes"))
     try:
-        return list(ET.fromstring(text[i:]).iter("node")) if i >= 0 else []
-    except ET.ParseError:
+        return json.loads(m.group(1)) if m else []
+    except ValueError:
         return []
 
 
-def centre(n):
-    a = list(map(int, re.findall(r"-?\d+", n.get("bounds"))))
-    return (a[0] + a[2]) // 2, (a[1] + a[3]) // 2
+def find(pattern):
+    for n in nodes():
+        if n[2] and (re.fullmatch(pattern, n[0], re.I) or re.fullmatch(pattern, n[1], re.I)):
+            return n
+    return None
 
 
 def tap(pattern, seconds=20, scroll=False):
@@ -97,19 +103,16 @@ def tap(pattern, seconds=20, scroll=False):
     end = time.time() + seconds
     turn = 0
     while time.time() < end:
-        for n in nodes():
-            if re.fullmatch(pattern, n.get("text", "") or "", re.I) or re.fullmatch(pattern, n.get("content-desc", "") or "", re.I):
-                if n.get("enabled") == "false":
-                    continue
-                x, y = centre(n)
-                sh("input tap %d %d" % (x, y))
-                time.sleep(0.7)
-                return True
+        n = find(pattern)
+        if n:
+            sh("input tap %d %d" % ((n[3] + n[5]) // 2, (n[4] + n[6]) // 2))
+            time.sleep(0.7)
+            return True
         if scroll:
             turn += 1
             sh("input swipe 500 %d 500 %d 300" % ((1500, 700) if turn % 6 < 4 else (700, 1500)))
         time.sleep(0.6)
-    print("not found:", pattern, [n.get("text") for n in nodes() if n.get("text")][:40])
+    print("not found:", pattern, [n[0] for n in nodes() if n[0]][:40])
     return False
 
 
@@ -117,7 +120,7 @@ def seen(pattern, seconds=10):
     end = time.time() + seconds
     while time.time() < end:
         for n in nodes():
-            if re.search(pattern, n.get("text", "") or "", re.I):
+            if re.search(pattern, n[0], re.I):
                 return True
         time.sleep(0.5)
     return False
@@ -164,6 +167,18 @@ def test_session():
     picture("game with the overlay")
 
     t = Log()
+    door("--es picture 100,60,30,60")
+    ok("the picture page works while the game runs", t.wait("picture 100 60 30 60", 8) is not None and t.wait(r"fps \d+ -> [1-9]", 8) is not None)
+    time.sleep(2)
+    picture("game, enhanced")
+    t = Log()
+    door("--ei multiplier 1")
+    time.sleep(3)
+    rates = [tuple(map(int, x)) for x in re.findall(r"fps (\d+) -> (\d+)", "\n".join(t.lines()))][-3:]
+    ok("Off shows every picture of the game once", any(a and abs(a - b) <= max(3, a * 0.2) for a, b in rates), ", ".join("%d -> %d" % r for r in rates))
+    door("--ei multiplier 2 --es picture 0,0,0,0")
+
+    t = Log()
     sh("input tap 600 400")
     g = t.wait(r"game touched (\d+) (\d+)", 8)
     ok("touches reach the game", g is not None and abs(int(g.group(1)) - 600) < 200, g.group(0) if g else "")
@@ -202,6 +217,37 @@ def test_session():
 class Quiet(http.server.SimpleHTTPRequestHandler):
     def log_message(self, *a):
         pass
+
+
+def bars():
+    """The four sliders, top to bottom"""
+    return [n for n in nodes() if n[1] in ("Sharpening", "Vibrance", "Contrast", "Brighten dark areas") and n[5] - n[3] > 300]
+
+
+def test_picture():
+    """The second page, before anything runs"""
+    open_app()
+    ok("the picture page opens", tap("Picture", 10) and seen("Picture Enhancement"))
+    picture("picture page, off")
+    for name, values in (("Sharp", "60 0 0 0"), ("Vivid", "40 45 20 0"), ("Dark scenes", "30 0 0 60")):
+        ok("preset " + name, tap(name, 10) and saved() == values, saved())
+    b = bars()
+    if ok("four sliders", len(b) == 4, str(len(b))):
+        sh("input swipe %d %d %d %d 400" % ((b[2][3] + b[2][5]) // 2 - 200, (b[2][4] + b[2][6]) // 2, b[2][5] - 60, (b[2][4] + b[2][6]) // 2))
+        time.sleep(1)
+        v = saved().split()
+        ok("a slider changes only its own value", v[0] == "30" and v[1] == "0" and int(v[2]) > 50 and v[3] == "60", " ".join(v))
+        ok("and makes it Custom", seen("Custom", 5))
+    picture("picture page, custom")
+    tap("Off", 10)
+    ok("back to Off", saved() == "0 0 0 0", saved())
+    tap("Frame Generation", 10)
+    ok("back on the first page", seen("MULTIPLIER", 5))
+
+
+def saved():
+    text = sh("run-as %s cat shared_prefs/settings.xml" % APP)
+    return " ".join((re.findall(r'name="%s" value="(\d+)"' % k, text) or ["0"])[0] for k in ("sharpness", "vibrance", "contrast", "shadows"))
 
 
 def test_updates():
@@ -273,12 +319,13 @@ def main():
     sh("logcat -G 4M; logcat -c")
     test = [f for f in os.listdir(os.path.join(HERE, "out")) if f.startswith("FrameDuplicate-Test-") and "9.9" not in f][0]
     ok("install", "Success" in adb("install", "-r", os.path.join(HERE, "out", test), timeout=120))
+    ok("install the reader", "Success" in adb("install", "-r", os.path.join(HERE, "build/eyes/app.apk"), timeout=120))
     ok("install the game", "Success" in adb("install", "-r", os.path.join(HERE, "build/game/app.apk"), timeout=120))
     sh("pm grant %s android.permission.POST_NOTIFICATIONS" % APP)
     sh("settings put system screen_off_timeout 1800000; settings put global window_animation_scale 0; settings put global transition_animation_scale 0")
     sh("settings put secure enabled_accessibility_services %s/%s.OverlayService; settings put secure accessibility_enabled 1" % (APP, APP))
     time.sleep(2)
-    for part in (test_session, test_updates, test_old):
+    for part in (test_picture, test_session, test_updates, test_old):
         try:
             part()
         except Exception as e:
@@ -287,8 +334,9 @@ def main():
         sh("input keyevent HOME")
     crashes = [l for l in log() if "AndroidRuntime" in l]
     ok("no crash", not any(APP in l for l in crashes), "\n".join(crashes)[:1500])
+    show_pictures()
     if failed:
-        annotate("error", "LOG\n" + "\n".join(l for l in log() if not re.search(r"fps \d", l))[-6000:])
+        annotate("error", "LOG\n" + "\n".join(l.split("): ", 1)[-1] for l in log() if not re.search(r"fps \d|LOADING|beginning of", l))[-3900:])
     annotate("error" if failed else "notice", "\n".join(results))
     return 1 if failed else 0
 

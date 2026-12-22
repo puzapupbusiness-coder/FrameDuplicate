@@ -15,6 +15,7 @@ public class GLES31 {
     public static final int GL_EXTENSIONS = 7939;
     public static final int GL_FRAGMENT_SHADER = 35632;
     public static final int GL_FRAMEBUFFER = 36160;
+    public static final int GL_FRAMEBUFFER_BINDING = 36006;
     public static final int GL_FRAMEBUFFER_BARRIER_BIT = 1024;
     public static final int GL_HALF_FLOAT = 5131;
     public static final int GL_LINEAR = 9729;
@@ -107,6 +108,7 @@ public class GLES31 {
     public static native void glUniform1f(int a, float b);
     public static native void glUniform1i(int a, int b);
     public static native void glUniform2f(int a, float b, float c);
+    public static native void glUniform4f(int a, float b, float c, float d, float e);
     public static native void glUniform2i(int a, int b, int c);
     public static native void glUniformMatrix4fv(int a, int b, boolean c, float[] d, int e);
     public static native boolean glUnmapBuffer(int a);

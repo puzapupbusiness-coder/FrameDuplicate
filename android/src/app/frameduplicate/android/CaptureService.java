@@ -160,8 +160,17 @@ public final class CaptureService extends Service implements OverlayService.Host
 
     /** Changed in the app while running */
     void applySettings() {
-        if (engine != null) engine.setMode(prefs.multiplier(), prefs.halfRate());
+        if (engine != null) {
+            engine.setMode(prefs.multiplier(), prefs.halfRate());
+            applyPicture(engine);
+        }
         if (!prefs.showFps() && overlay != null) overlay.setLabel(null);
+    }
+
+    private void applyPicture(FrameEngine e) {
+        final int[] v = prefs.picture();
+        Variant.log("picture " + v[0] + " " + v[1] + " " + v[2] + " " + v[3]);
+        e.setPicture(v[0], v[1], v[2], v[3]);
     }
 
     // ---------------------------------------------------------------- the overlay
@@ -315,6 +324,7 @@ public final class CaptureService extends Service implements OverlayService.Host
         });
         self[0] = e;
         engine = e;
+        applyPicture(e);
         e.start(output, width, height, overlay.refreshRate(), prefs.multiplier(), prefs.halfRate());
     }
 
@@ -328,7 +338,7 @@ public final class CaptureService extends Service implements OverlayService.Host
             if (quietSince == 0) quietSince = now;
             else if (now - quietSince > 900) live = false;
         }
-        aside = asideRule.update(prefs.multiplier() == 0, game, overlay.refreshRate(), now);
+        aside = asideRule.update(prefs.multiplier() == 0 && !prefs.enhances(), game, overlay.refreshRate(), now);
         show();
         gameFps = game;
         shownFps = overlay.isShown() ? shown : game;
