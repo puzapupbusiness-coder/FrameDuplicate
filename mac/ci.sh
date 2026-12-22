@@ -17,7 +17,7 @@ update_server() {
   answer nodigest "$v" null
   answer wrongversion 99.0 "\"sha256:$sum\""
   python3 -m http.server 8123 --bind 127.0.0.1 --directory /tmp/www >/dev/null 2>&1 &
-  sleep 2
+  curl -s -o /dev/null --max-time 60 --retry 30 --retry-connrefused --retry-delay 1 http://127.0.0.1:8123/good   # wait until it answers
 }
 { xcrun swiftc -O -swift-version 5 -module-name Check $(ls Sources/*.swift | grep -v /main.swift) Tests/main.swift -o /tmp/check/check \
   && update_server && /tmp/check/check Resources/Shaders.metal http://127.0.0.1:8123 /tmp/old/FrameDuplicate.app "$(cat ../VERSION)" \
