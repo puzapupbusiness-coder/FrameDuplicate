@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Small game stand-in for the automatic check. PACKAGE is filled in by ci.sh. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="PACKAGE" android:versionCode="1" android:versionName="1">
+    <uses-sdk android:minSdkVersion="34" android:targetSdkVersion="34" />
+    <application android:label="LABEL" android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
+        <activity
+            android:name="fdtest.Game"
+            android:configChanges="orientation|screenSize|screenLayout"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:screenOrientation="landscape">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

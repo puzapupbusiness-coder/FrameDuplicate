@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">FrameDuplicate</string>
+    <string name="service_name">FrameDuplicate</string>
+    <string name="service_text">Shows the extra pictures above your game and lets every touch through to it. FrameDuplicate cannot read what is on your screen with this and cannot tap for you. It is only told when a system panel such as the notification shade opens, so that it can step out of the way.</string>
+    <style name="App" parent="@android:style/Theme.DeviceDefault.NoActionBar">
+        <item name="android:windowBackground">#FF0B0D16</item>
+        <item name="android:colorAccent">#FF0A84FF</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+</resources>

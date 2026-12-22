@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="service_text">Ara kareleri oyununun üstünde gösterir ve her dokunuşu oyuna geçirir. FrameDuplicate bununla ekranında ne yazdığını okuyamaz ve senin yerine dokunamaz. Yalnızca bildirim paneli gibi bir sistem paneli açıldığında haber alır, böylece kenara çekilir.</string>
+</resources>

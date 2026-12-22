@@ -298,7 +298,6 @@ bool IsInside(const std::wstring& child, const std::wstring& parent) {
     const std::wstring c = scan::Lw(child), p = scan::Lw(parent);
     return c == p || (c.size() > p.size() && c.compare(0, p.size(), p) == 0 && c[p.size()] == L'\\');
 }
-std::wstring NameOf(const std::wstring& p) { return scan::Lw(p.substr(p.find_last_of(L'\\') + 1)); }
 bool Starts(const std::wstring& s, const wchar_t* with) { return s.rfind(with, 0) == 0; }
 bool Ends(const std::wstring& s, const std::wstring& e) { return s.size() >= e.size() && s.compare(s.size() - e.size(), e.size(), e) == 0; }
 bool OurName(const std::wstring& lower) { return Starts(lower, L"frameboost") || Starts(lower, L"frameduplicate"); }
@@ -395,7 +394,7 @@ OldCopies FindOldCopies() {
                 return;
         }
         // A folder called FrameDuplicate without the program may be the source code or something of the user's
-        if (isDir && !hasExe(path) && !(Starts(NameOf(path), L"frameboost") && onlyLeftovers(path, 0))) return;
+        if (isDir && !hasExe(path) && !(Starts(scan::Lw(NameOf(path)), L"frameboost") && onlyLeftovers(path, 0))) return;
         if (newer(path)) return;
         out.paths.push_back(path);
     };

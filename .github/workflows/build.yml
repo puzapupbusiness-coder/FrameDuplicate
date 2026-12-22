@@ -43,6 +43,30 @@ jobs:
       - run: bash mac/ci.sh
       - uses: actions/upload-artifact@v4
         with: { name: mac, path: dist/ }
+  # Only a check: the published APK is signed with the project's own key, see android/README.md
+  android:
+    needs: unpack
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: "${{ github.event_name == 'pull_request' && github.ref || 'main' }}" }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - run: sudo apt-get update && sudo apt-get install -y aapt zipalign apksigner dalvik-exchange imagemagick
+      - run: bash android/ci.sh
+      - run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          profile: pixel_6
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -feature GLESDynamicVersion -noaudio -no-boot-anim -camera-back none
+          script: bash android/ci.sh emulator
   # A new number in VERSION makes a new release
   release:
     needs: [windows, mac]
