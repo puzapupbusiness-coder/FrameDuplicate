@@ -8,5 +8,7 @@ mkdir -p FrameDuplicate
 cp windows/deps/imgui/LICENSE.txt FrameDuplicate/LICENSE-DearImGui.txt
 cp windows/deps/json/LICENSE.MIT FrameDuplicate/LICENSE-nlohmann-json.txt
 zip -qr dist/FrameDuplicate-Windows.zip FrameDuplicate
+# The updater inside the Windows program downloads this file
+unzip -joq dist/FrameDuplicate-Windows.zip FrameDuplicate/FrameDuplicate.exe -d dist
 awk -v v="## $V" '$0==v{on=1;next} /^## /{on=0} on' CHANGELOG.md > notes.md
 gh release create "v$V" dist/* --title "FrameDuplicate $V" --notes-file notes.md --target "$(git rev-parse HEAD)"

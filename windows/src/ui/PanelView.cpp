@@ -435,6 +435,27 @@ void DrawPanel(ViewModel& vm, ViewActions& act, const ViewFonts& fonts, float sc
     y += TextWrapped(dl, F->regular, 13.5f, ImVec2(x0, y), cw, White(0.55f),
                      T(S_SUBTITLE)) + 18 * S;
 
+    // ---- newer version on GitHub (not while a game is running)
+    const bool updateCard = !vm.running && (vm.update == ViewModel::kAvailable || vm.update == ViewModel::kLoading || vm.update == ViewModel::kFailed);
+    if (updateCard) {
+        const float top = y, pad = 14 * S;
+        const bool failed = vm.update == ViewModel::kFailed, loading = vm.update == ViewModel::kLoading;
+        char title[200], label[100];
+        snprintf(title, sizeof title, T(S_UPD_TITLE), vm.newVersion.c_str());
+        snprintf(label, sizeof label, T(S_UPD_LOADING), vm.updatePercent);
+        const char* body = T(failed ? S_UPD_FAILED : S_UPD_BODY);
+        const float head = failed ? 0.f : 22 * S;
+        const float textH = F->regular->CalcTextSizeA(13 * S, FLT_MAX, cw - 2 * pad, body).y;
+        const float hgt = pad + head + textH + 14 * S + 36 * S + pad;
+        Glass(dl, ImVec2(x0, top), ImVec2(x1, top + hgt), 18 * S, 0.10f, failed ? kOrange : kBlue);
+        if (!failed) Text(dl, F->semibold, 14.5f, ImVec2(x0 + pad, top + pad), White(1), title);
+        TextWrapped(dl, F->regular, 13, ImVec2(x0 + pad, top + pad + head), cw - 2 * pad, White(0.7f), body);
+        if (Capsule("##update", loading ? label : T(failed ? S_UPD_PAGE : S_UPD_BUTTON), ImVec2(x0 + pad, top + hgt - pad - 36 * S),
+                    ImVec2(cw - 2 * pad, 36 * S), failed ? 0 : 1, !loading))
+            (failed ? act.openWebsite : act.installUpdate) = true;
+        y = top + hgt + 16 * S;
+    }
+
     // ---- FrameBoost 1.x leftovers
     if (!vm.legacyNames.empty() || !vm.legacyMsg.empty()) {
         const float top = y;
@@ -465,7 +486,7 @@ void DrawPanel(ViewModel& vm, ViewActions& act, const ViewFonts& fonts, float sc
     }
 
     // ---- older FrameBoost downloads
-    if (vm.oldCount > 0) {
+    if (vm.oldCount > 0 && !updateCard) {
         const float top = y, pad = 14 * S;
         char body[300];
         snprintf(body, sizeof body, T(S_OLD_BODY), vm.oldCount, vm.oldMB);
@@ -712,7 +733,18 @@ void DrawPanel(ViewModel& vm, ViewActions& act, const ViewFonts& fonts, float sc
         Text(dl, F->medium, 13.5f, ImVec2(x0 + 22 * S, y + 6 * S), White(advHov ? 0.9f : 0.6f), T(S_ADVANCED));
         y += 34 * S;
         y += TextWrapped(dl, F->regular, 11.5f, ImVec2(x0 + 4 * S, y), cw - 8 * S, White(0.32f),
-                         T(S_FOOTER)) + M;
+                         T(S_FOOTER)) + 6 * S;
+        // version and update check
+        const std::string ver = "FrameDuplicate " + vm.version + "  \xC2\xB7  ";
+        const char* what = T(vm.update == ViewModel::kChecking ? S_UPD_CHECKING : vm.update == ViewModel::kCurrent ? S_UPD_CURRENT : S_UPD_CHECK);
+        const float vw = TextSize(F->regular, 11.5f, ver.c_str()).x;
+        const ImVec2 ws = TextSize(F->medium, 11.5f, what);
+        Text(dl, F->regular, 11.5f, ImVec2(x0 + 4 * S, y), White(0.32f), ver.c_str());
+        ImGui::SetCursorScreenPos(ImVec2(x0 + 4 * S + vw, y - 4 * S));
+        const bool link = vm.update != ViewModel::kChecking && vm.update != ViewModel::kLoading;
+        if (ImGui::InvisibleButton("##updcheck", ImVec2(ws.x, ws.y + 8 * S)) && link) act.checkUpdate = true;
+        Text(dl, F->medium, 11.5f, ImVec2(x0 + 4 * S + vw, y), link ? C(kBlue, ImGui::IsItemHovered() ? 1.f : 0.85f) : White(0.32f), what);
+        y += ws.y + M;
     }
     st->SetFloat(bottomId, y - bottomStart);
 

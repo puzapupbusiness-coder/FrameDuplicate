@@ -156,4 +156,50 @@ for i in 10..<14 { aside.update(auto: true, gameFPS: 40, displayFPS: 60, now: Do
 check(!aside.active, "comes back when the game slows down")
 for i in 0..<10 { aside.update(auto: false, gameFPS: 60, displayFPS: 60, now: Double(i)) }
 check(!aside.active, "never steps aside with a chosen multiplier")
+
+// Updating: a local server plays GitHub, the DMG made just now plays the new version, a copy of the app the old one
+let versions = [("4.36", "4.9", true), ("5", "4.36", true), ("4.36.1", "4.36", true), ("4.36", "4.36", false), ("4.9", "4.36", false), ("x", "4", false)]
+check(versions.allSatisfy { Release.newer($0.0, than: $0.1) == $0.2 }, "version order")
+check(Release.target(for: URL(fileURLWithPath: "/Volumes/FrameDuplicate/FrameDuplicate.app")).path == "/Applications/FrameDuplicate.app", "opened from the DMG")
+if CommandLine.arguments.count > 4 {
+    let server = CommandLine.arguments[2], app = URL(fileURLWithPath: CommandLine.arguments[3]), newest = CommandLine.arguments[4]
+    func version() -> String? {
+        NSDictionary(contentsOf: app.appendingPathComponent("Contents/Info.plist"))?["CFBundleShortVersionString"] as? String
+    }
+    final class Answer: @unchecked Sendable { var text = "no answer" }
+    func update(_ name: String, from current: String) -> String {
+        let answer = Answer(), done = DispatchSemaphore(value: 0)
+        Task.detached {
+            do {
+                if let r = try await Release.find(api: URL(string: "\(server)/\(name)")!, current: current) {
+                    let dmg = try await r.download()
+                    defer { try? FileManager.default.removeItem(at: dmg) }
+                    try r.install(dmg, over: app)
+                    answer.text = "installed"
+                } else {
+                    answer.text = "none"
+                }
+            } catch {
+                answer.text = "error: \((error as? PipelineError)?.text ?? error.localizedDescription)"
+            }
+            done.signal()
+        }
+        _ = done.wait(timeout: .now() + 60)
+        return answer.text
+    }
+    for (name, current, wanted) in [("good", newest, "none"), ("damaged", "4.0", "error"), ("nodigest", "4.0", "error"),
+                                    ("wrongversion", "4.0", "error"), ("missing", "4.0", "error"), ("good", "4.0", "installed")] {
+        let result = update(name, from: current)
+        check(result.hasPrefix(wanted), "update \(name) from \(current): \(result)")
+        check(version() == (wanted == "installed" ? newest : "4.0"), "version in place: \(version() ?? "none")")
+    }
+    let left = try FileManager.default.contentsOfDirectory(atPath: app.deletingLastPathComponent().path)
+    check(left == ["FrameDuplicate.app"], "nothing left behind: \(left)")
+}
+let oldSettings = UserDefaults(suiteName: "check.old")!, newSettings = UserDefaults(suiteName: "check.new")!
+newSettings.removePersistentDomain(forName: "check.new")
+oldSettings.set(4, forKey: "multiplier")
+oldSettings.set("tr", forKey: "lang")
+Upgrade.importSettings(from: oldSettings, to: newSettings)
+check(newSettings.integer(forKey: "multiplier") == 4 && newSettings.string(forKey: "lang") == "tr", "settings of the old version taken over")
 exit(failed ? 1 : 0)

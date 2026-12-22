@@ -41,6 +41,8 @@ struct CommandLine {
     bool flowTest = false;                 // --flow-test [ШxВ] : стенд качества интерполяции (logs/flowtest.log)
     int flowTestW = 1920, flowTestH = 1080;
 
+    DWORD afterUpdate = 0;                 // --after-update <pid> : started by an update, the old version is still closing
+
     static CommandLine Parse();
 };
 
@@ -67,6 +69,7 @@ public:
     void UpdateTrayTip();
     bool Bypassed() const { return session_ && bypassed_; }
     bool UsingAutoFallback() const { return session_ && fallbackAuto_; }
+    bool JustUpdated() const { return cmd_.afterUpdate != 0; }
     bool TestSceneRunning() const { return testScene_.IsRunning(); }
     void ToggleTestScene();
     void SetGpuPriorityFromPanel(int level) {

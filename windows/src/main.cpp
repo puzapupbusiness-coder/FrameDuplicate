@@ -5,6 +5,7 @@
 // Ничего не внедряется в процесс игры: только захват экрана (DDA/WGC) и своё окно поверх.
 
 #include "app/App.h"
+#include "app/Updater.h"
 
 #include <objbase.h>
 
@@ -13,6 +14,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     if (cmd.sceneOnly) return RunTestSceneProcess(cmd);  // служебный процесс самопроверки, без трея
     if (cmd.flowTest) return RunFlowTestProcess(cmd);    // стенд качества интерполяции, без окон
 
+    if (cmd.afterUpdate) Updater::FinishUpdate(cmd.afterUpdate);
+
     // Только один экземпляр: два оверлея друг на друге ни к чему
     HANDLE mutex = CreateMutexW(nullptr, TRUE, L"Local\\ElmujaFGen.SingleInstance");
     if (GetLastError() == ERROR_ALREADY_EXISTS) {
@@ -20,6 +23,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         if (mutex) CloseHandle(mutex);
         return 0;
     }
+
+    Updater::FinishUpdate(0);
 
     // Главный поток — STA (трей, ShellExecute). WinRT-захват живёт в рендер-потоке (MTA).
     const HRESULT coHr = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);

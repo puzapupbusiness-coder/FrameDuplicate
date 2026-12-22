@@ -364,6 +364,26 @@ const char* kText[S_COUNT][kLanguageCount] = {
      "Jamais de pause ni de réduction, même dans les jeux lourds", "Nunca pausar nem reduzir, mesmo em jogos pesados",
      "Mai mettere in pausa o ridurre, anche nei giochi pesanti", "Bez pauz i ograniczeń, nawet w ciężkich grach",
      "Nooit pauzeren of afremmen, ook in zware games", "Не останавливаться и не упрощать даже в тяжёлых играх"},
+    // S_UPD_TITLE
+    {"Version %s is ready", "%s sürümü hazır", "Version %s ist verfügbar", "La versión %s está disponible", "La version %s est disponible", "A versão %s está disponível", "La versione %s è disponibile", "Wersja %s jest dostępna", "Versie %s is beschikbaar", "Доступна версия %s"},
+    // S_UPD_BODY
+    {"FrameDuplicate downloads it, closes and opens again. Your settings stay.", "FrameDuplicate onu indirir, kapanır ve yeniden açılır. Ayarların kalır.", "FrameDuplicate lädt sie herunter, schließt sich und öffnet sich neu. Deine Einstellungen bleiben.", "FrameDuplicate la descarga, se cierra y se abre de nuevo. Tus ajustes se conservan.", "FrameDuplicate la télécharge, se ferme et se rouvre. Vos réglages sont conservés.", "O FrameDuplicate baixa, fecha e abre de novo. Suas configurações ficam.", "FrameDuplicate la scarica, si chiude e si riapre. Le impostazioni restano.", "FrameDuplicate pobierze ją, zamknie się i otworzy ponownie. Ustawienia zostaną.", "FrameDuplicate downloadt hem, sluit en opent opnieuw. Je instellingen blijven.", "FrameDuplicate скачает её, закроется и откроется снова. Настройки сохранятся."},
+    // S_UPD_BUTTON
+    {"Update now", "Şimdi güncelle", "Jetzt aktualisieren", "Actualizar ahora", "Mettre à jour", "Atualizar agora", "Aggiorna ora", "Aktualizuj teraz", "Nu bijwerken", "Обновить"},
+    // S_UPD_LOADING
+    {"Downloading… %d%%", "İndiriliyor… %%%d", "Wird geladen… %d%%", "Descargando… %d%%", "Téléchargement… %d%%", "Baixando… %d%%", "Download in corso… %d%%", "Pobieranie… %d%%", "Downloaden… %d%%", "Загрузка… %d%%"},
+    // S_UPD_CHECK
+    {"Check for updates", "Güncellemeleri denetle", "Nach Updates suchen", "Buscar actualizaciones", "Rechercher des mises à jour", "Procurar atualizações", "Cerca aggiornamenti", "Sprawdź aktualizacje", "Zoeken naar updates", "Проверить обновления"},
+    // S_UPD_CHECKING
+    {"Checking…", "Denetleniyor…", "Wird gesucht…", "Buscando…", "Recherche…", "Procurando…", "Ricerca…", "Sprawdzanie…", "Zoeken…", "Проверка…"},
+    // S_UPD_CURRENT
+    {"You have the newest version", "En yeni sürümü kullanıyorsun", "Du hast die neueste Version", "Tienes la versión más reciente", "Vous avez la dernière version", "Você tem a versão mais recente", "Hai la versione più recente", "Masz najnowszą wersję", "Je hebt de nieuwste versie", "У вас последняя версия"},
+    // S_UPD_FAILED
+    {"The update did not work. You can download it from the website.", "Güncelleme olmadı. Siteden indirebilirsin.", "Das Update hat nicht geklappt. Du kannst es von der Website laden.", "La actualización falló. Puedes descargarla de la web.", "La mise à jour a échoué. Vous pouvez la télécharger sur le site.", "A atualização falhou. Você pode baixá-la no site.", "L'aggiornamento non è riuscito. Puoi scaricarlo dal sito.", "Aktualizacja się nie udała. Możesz ją pobrać ze strony.", "De update is niet gelukt. Je kunt hem van de website downloaden.", "Не удалось обновить. Скачайте версию с сайта."},
+    // S_UPD_PAGE
+    {"Open website", "Siteyi aç", "Website öffnen", "Abrir la web", "Ouvrir le site", "Abrir o site", "Apri il sito", "Otwórz stronę", "Website openen", "Открыть сайт"},
+    // S_UPD_DONE
+    {"Updated to version %s.", "%s sürümüne güncellendi.", "Auf Version %s aktualisiert.", "Actualizado a la versión %s.", "Mis à jour vers la version %s.", "Atualizado para a versão %s.", "Aggiornato alla versione %s.", "Zaktualizowano do wersji %s.", "Bijgewerkt naar versie %s.", "Обновлено до версии %s."},
 };
 }  // namespace
 

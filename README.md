@@ -41,6 +41,14 @@ You can read all of the code here, or [build it yourself](#build-it-yourself).
 3. Allow **Screen Recording**, then quit and open FrameDuplicate again.
 4. Pick the window, pick a multiplier, press **Start**.
 
+### Updates
+
+From version 4.36 on, FrameDuplicate tells you when a new version is out. Press **Update now**: it downloads the new
+version, checks it, and opens again with your settings. On a Mac, allow **Screen Recording** again afterwards.
+Older versions (4.35 and FrameBoost) cannot do this yet: download the newest version once by hand.
+
+To look for a new version, it asks GitHub when it starts. Nothing about you or your games is sent.
+
 ### Shortcuts
 
 | | Windows | Mac |

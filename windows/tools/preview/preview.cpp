@@ -118,6 +118,12 @@ int main(int argc, char** argv) {
                   {"Music", "music.exe", 0, true}};
     vm.selected = 1;
     vm.hz = 144;
+    vm.version = "4.36";
+    vm.newVersion = "4.37";
+    if (state == "update") vm.update = ViewModel::kAvailable;
+    if (state == "loading") { vm.update = ViewModel::kLoading; vm.updatePercent = 45; }
+    if (state == "updfail") vm.update = ViewModel::kFailed;
+    if (state == "current") vm.update = ViewModel::kCurrent;
     bool advOpen = false;
     if (state == "running") { vm.running = true; vm.targetTitle = "Night Drive"; vm.targetExe = "nightdrive.exe"; vm.gameFps = 48; vm.outFps = 144; for (int i = 0; i < 60; i++) { float g = 46 + 4 * std::sin(i * 0.35f) + (i > 40 ? -6 : 0); vm.fpsHistory.push_back(ImVec2(g, i < 3 ? g : 144 - (i % 17 == 0 ? 6 : 0))); } }
     if (state == "bypass") { vm.running = true; vm.bypass = true; vm.targetTitle = "Block World"; vm.targetExe = "blockworld.exe"; vm.gameFps = 212; }

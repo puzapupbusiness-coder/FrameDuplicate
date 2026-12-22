@@ -13,6 +13,10 @@ std::vector<LegacyInstall> FindLegacyInstalls();
 // Removes the files FrameBoost 1.x copied and restores the backups. Returns false if something stayed.
 bool RemoveLegacyInstall(const std::wstring& dir);
 
+// The newest settings.json of an older FrameBoost or FrameDuplicate folder: next to this one, in Downloads,
+// on the Desktop or in Documents. Empty when there is none.
+std::wstring FindOldSettings(const std::wstring& ownDir);
+
 // Older FrameBoost downloads (zips, extracted folders, the 1.x cache) found in Downloads / Desktop /
 // Documents and %LOCALAPPDATA%\FrameBoost. The running copy is never included.
 struct OldCopies {

@@ -131,6 +131,12 @@ bool Panel::Create(App* app) {
     UpdateWindow(hwnd_);
     SetTimer(hwnd_, kTimerFrame, 16, nullptr);
     RefreshWindows();
+    if (app_->JustUpdated()) {
+        char t[200];
+        snprintf(t, sizeof t, T(S_UPD_DONE), FB_VERSION);
+        message_ = t;
+    }
+    updater_.Check(false);
     legacyThread_ = std::thread([this] {
         CoInitializeEx(nullptr, COINIT_MULTITHREADED);
         auto found = FindLegacyInstalls();
@@ -314,6 +320,12 @@ LRESULT Panel::HandleMessage(UINT msg, WPARAM wp, LPARAM lp) {
 }
 
 void Panel::Frame() {
+    // The new version is downloaded: put it in place and start it. Not in the middle of a game.
+    if (!inFrame_ && !app_->SessionRunning() && updater_.Get().state == UpdateState::Ready && updater_.Swap() && updater_.Relaunch()) {
+        KillTimer(hwnd_, kTimerFrame);
+        PostMessageW(app_->MainHwnd(), WM_CLOSE, 0, 0);
+        return;
+    }
     // a modal loop (window drag, message box) can deliver WM_TIMER while a frame is open
     if (inFrame_ || !hwnd_ || IsIconic(hwnd_) || !IsWindowVisible(hwnd_)) return;
     const bool running = app_->SessionRunning();
@@ -375,6 +387,19 @@ void Panel::BuildView() {
     vm_.vrr = st.vrr;
     vm_.samples = st.saveSamples;
     vm_.forceRun = st.forceRun;
+    const UpdateInfo up = updater_.Get();
+    vm_.version = FB_VERSION;
+    vm_.newVersion = up.version;
+    vm_.updatePercent = up.percent;
+    switch (up.state) {
+        case UpdateState::Checking: vm_.update = up.manual ? ViewModel::kChecking : ViewModel::kNone; break;
+        case UpdateState::Current: vm_.update = up.manual ? ViewModel::kCurrent : ViewModel::kNone; break;
+        case UpdateState::Available: vm_.update = ViewModel::kAvailable; break;
+        case UpdateState::Downloading:
+        case UpdateState::Ready: vm_.update = ViewModel::kLoading; break;
+        case UpdateState::Failed: vm_.update = up.manual ? ViewModel::kFailed : ViewModel::kNone; break;  // offline at the start: say nothing
+        default: vm_.update = ViewModel::kNone;
+    }
     vm_.message = message_;
     vm_.messageError = messageError_;
     vm_.gpuBusy = false;
@@ -468,6 +493,9 @@ void Panel::ApplyActions(const ViewActions& act) {
         message_ = t;
         messageError_ = false;
     }
+    if (act.checkUpdate) updater_.Check(true);
+    if (act.installUpdate) updater_.Download();
+    if (act.openWebsite) ShellExecuteW(nullptr, L"open", Updater::kPage, nullptr, nullptr, SW_SHOWNORMAL);
     if (act.toggleTestScene) {
         if (app_->SessionRunning() && app_->TestSceneRunning()) app_->StopFromPanel();
         app_->ToggleTestScene();

@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "app/LegacyCleanup.h"
+#include "app/Updater.h"
 #include "ui/PanelView.h"
 
 class App;
@@ -64,6 +65,7 @@ private:
     HWND pendingStart_ = nullptr;
     bool pendingClose_ = false, pendingMinimize_ = false, pendingMaximize_ = false;
     bool pendingSelectTest_ = false;
+    Updater updater_;
     std::string message_;
     bool messageError_ = false;
 

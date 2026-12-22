@@ -34,6 +34,14 @@ Programlar ücretli bir sertifikayla imzalı değil, bu yüzden iki sistem de il
 3. **Ekran Kaydı** iznini ver, sonra programı kapatıp yeniden aç.
 4. Pencereyi ve çarpanı seç, **Başlat**'a bas.
 
+### Güncelleme
+
+4.36'dan itibaren FrameDuplicate yeni sürüm çıkınca haber verir. **Şimdi güncelle**'ye bas: yeni sürümü indirir, kontrol
+eder ve ayarlarınla yeniden açılır. Mac'te sonrasında **Ekran Kaydı** iznini yeniden ver.
+Daha eski sürümler (4.35 ve FrameBoost) bunu yapamaz, en yeni sürümü bir kez elle indir.
+
+Yeni sürüm var mı diye her açılışta GitHub'a sorar. Senin veya oyunların hakkında bilgi göndermez.
+
 ### Kısayollar
 
 | | Windows | Mac |

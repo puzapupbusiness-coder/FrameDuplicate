@@ -440,3 +440,42 @@ int RecycleOldCopies(const OldCopies& c) {
     Log::Info("Moved {} older FrameBoost download(s) to the Recycle Bin", moved);
     return moved;
 }
+
+std::wstring FindOldSettings(const std::wstring& ownDir) {
+    std::wstring best;
+    FILETIME newest{};
+    auto look = [&](const std::wstring& dir) {
+        const std::wstring f = dir + L"\\settings.json";
+        WIN32_FILE_ATTRIBUTE_DATA a{};
+        if (scan::Lw(dir) == scan::Lw(ownDir) || !GetFileAttributesExW(f.c_str(), GetFileExInfoStandard, &a)) return;
+        if (!best.empty() && CompareFileTime(&a.ftLastWriteTime, &newest) <= 0) return;
+        if (scan::ReadFileA(f).find("\"frameboostSettings\"") == std::string::npos) return;  // not ours
+        best = f;
+        newest = a.ftLastWriteTime;
+    };
+    auto children = [](const std::wstring& dir) {
+        std::vector<std::wstring> out;
+        WIN32_FIND_DATAW fd;
+        HANDLE h = FindFirstFileW((dir + L"\\Frame*").c_str(), &fd);
+        if (h == INVALID_HANDLE_VALUE) return out;
+        do {
+            const std::wstring n = scan::Lw(fd.cFileName);
+            if ((fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) && !(fd.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) &&
+                (n.rfind(L"frameboost", 0) == 0 || n.rfind(L"frameduplicate", 0) == 0))
+                out.push_back(dir + L"\\" + fd.cFileName);
+        } while (FindNextFileW(h, &fd));
+        FindClose(h);
+        return out;
+    };
+    // A zip unpacks to FrameDuplicate-Windows\FrameDuplicate\, so look two levels up and two levels down
+    std::vector<std::wstring> roots = {DirOf(ownDir), DirOf(DirOf(ownDir)), KnownFolder(CSIDL_PROFILE) + L"\\Downloads",
+                                       KnownFolder(CSIDL_DESKTOPDIRECTORY), KnownFolder(CSIDL_PERSONAL)};
+    for (const std::wstring& r : roots) {
+        if (r.empty()) continue;
+        for (const std::wstring& d : children(r)) {
+            look(d);
+            for (const std::wstring& e : children(d)) look(e);
+        }
+    }
+    return best;
+}

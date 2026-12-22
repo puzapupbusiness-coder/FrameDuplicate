@@ -31,6 +31,17 @@ enum S {
     static let aside = Phrase(en: "The game already runs at your display's speed. FrameDuplicate stepped aside and comes back when the FPS drops.",
                               tr: "Oyun zaten ekranının hızında çalışıyor. FrameDuplicate kenara çekildi, FPS düşünce kendiliğinden geri gelir.")
     static let show = Phrase(en: "Show FrameDuplicate", tr: "FrameDuplicate'i Göster")
+    static let updTitle = Phrase(en: "Version %@ is ready", tr: "%@ sürümü hazır")
+    static let updBody = Phrase(en: "FrameDuplicate downloads it, closes and opens again. Your settings stay. macOS then asks for the Screen Recording permission again.",
+                                tr: "FrameDuplicate onu indirir, kapanır ve yeniden açılır. Ayarların kalır. Mac sonra Ekran Kaydı iznini yeniden sorar.")
+    static let updButton = Phrase(en: "Update now", tr: "Şimdi güncelle")
+    static let updLoading = Phrase(en: "Updating…", tr: "Güncelleniyor…")
+    static let updCheck = Phrase(en: "Check for updates", tr: "Güncellemeleri denetle")
+    static let updChecking = Phrase(en: "Checking…", tr: "Denetleniyor…")
+    static let updCurrent = Phrase(en: "You have the newest version", tr: "En yeni sürümü kullanıyorsun")
+    static let updFailed = Phrase(en: "The update did not work. If a window with the app opened, drag FrameDuplicate to Applications. Otherwise download it from the website.",
+                                  tr: "Güncelleme olmadı. Uygulamanın olduğu bir pencere açıldıysa FrameDuplicate'i Applications'a sürükle. Açılmadıysa siteden indir.")
+    static let updPage = Phrase(en: "Open website", tr: "Siteyi aç")
     static let quit = Phrase(en: "Quit FrameDuplicate", tr: "FrameDuplicate'ten Çık")
 }
 
@@ -59,6 +70,7 @@ final class AppModel: ObservableObject {
     var onRunning: ((Bool) -> Void)?
 
     init() {
+        Upgrade.importSettings()
         let d = UserDefaults.standard
         multiplier = d.object(forKey: "multiplier") as? Int ?? 2
         showStats = d.object(forKey: "showStats") as? Bool ?? true
@@ -153,6 +165,7 @@ final class AppModel: ObservableObject {
 
 struct PanelView: View {
     @ObservedObject var m: AppModel
+    @ObservedObject var updater: Updater
     private let poll = Timer.publish(every: 2, on: .main, in: .common).autoconnect()
 
     var body: some View {
@@ -170,6 +183,8 @@ struct PanelView: View {
                 .labelsHidden()
                 .frame(width: 72)
             }
+
+            if !m.running { update }
 
             if !m.allowed {
                 permission
@@ -203,12 +218,42 @@ struct PanelView: View {
             if let t = m.message { Text(t).font(.callout).foregroundStyle(.red) }
             Toggle(S.stats(m.lang), isOn: $m.showStats)
             Text(S.keys(m.lang)).font(.caption).foregroundStyle(.secondary)
+            HStack(spacing: 6) {
+                Text("FrameDuplicate \(updater.version)").foregroundStyle(.secondary)
+                Button(updater.state == .checking ? S.updChecking(m.lang) : updater.state == .current ? S.updCurrent(m.lang) : S.updCheck(m.lang)) {
+                    updater.check(manual: true)
+                }
+                .buttonStyle(.link)
+                .disabled(updater.state == .checking || updater.state == .loading)
+            }
+            .font(.caption)
         }
         .padding(20)
         .frame(minWidth: 400, minHeight: 560)
         .background(.ultraThinMaterial)
         .task { await m.refresh() }
         .onReceive(poll) { _ in Task { await m.refresh() } }
+    }
+
+    @ViewBuilder private var update: some View {
+        if updater.state == .available || updater.state == .loading || updater.state == .failed {
+            VStack(alignment: .leading, spacing: 8) {
+                if updater.state == .failed {
+                    Text(S.updFailed(m.lang)).font(.callout)
+                    Button(S.updPage(m.lang)) { NSWorkspace.shared.open(Release.page) }
+                } else {
+                    Text(String(format: S.updTitle(m.lang), updater.release?.version ?? "")).font(.headline)
+                    Text(S.updBody(m.lang)).font(.callout).foregroundStyle(.secondary)
+                    Button(updater.state == .loading ? S.updLoading(m.lang) : S.updButton(m.lang)) { updater.install() }
+                        .buttonStyle(.borderedProminent)
+                        .disabled(updater.state == .loading || m.busy)
+                }
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: 12).fill(Color.accentColor.opacity(0.14)))
+        }
     }
 
     private var permission: some View {
@@ -281,7 +326,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         let m = AppModel()
+        let updater = Updater()
         model = m
+        _ = Upgrade.renewPermission(version: updater.version)
         m.requestAccess()
         m.onRunning = { [weak self] on in
             // As an accessory the overlay may also appear above full-screen games
@@ -297,7 +344,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         w.isOpaque = false
         w.backgroundColor = .clear
         w.isReleasedWhenClosed = false
-        w.contentView = NSHostingView(rootView: PanelView(m: m))
+        w.contentView = NSHostingView(rootView: PanelView(m: m, updater: updater))
         w.center()
         w.makeKeyAndOrderFront(nil)
         window = w
@@ -320,6 +367,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
         }
         NSApp.activate(ignoringOtherApps: true)
+        updater.check(manual: false)
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {

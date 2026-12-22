@@ -36,6 +36,10 @@ struct ViewModel {
     // older FrameBoost downloads
     int oldCount = 0;
     double oldMB = 0;
+    // update from GitHub
+    enum Update { kNone, kChecking, kCurrent, kAvailable, kLoading, kFailed } update = kNone;
+    std::string version, newVersion;
+    int updatePercent = 0;
     // status line
     std::string message;
     bool messageError = false;
@@ -53,6 +57,7 @@ struct ViewActions {
     bool start = false, stop = false;
     bool close = false, minimize = false, maximize = false;
     bool cleanup = false, dismissLegacy = false, recycleOld = false;
+    bool checkUpdate = false, installUpdate = false, openWebsite = false;
     bool toggleTestScene = false;
     bool settingsChanged = false;
     bool languageChanged = false;

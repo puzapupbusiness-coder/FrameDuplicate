@@ -1,5 +1,6 @@
 #include "app/App.h"
 #include "ui/Strings.h"
+#include "app/LegacyCleanup.h"
 void WarmUpShaders();
 
 #include "common/Common.h"
@@ -104,6 +105,7 @@ CommandLine CommandLine::Parse() {
             cl.gpuPriority = v == L"off" || v == L"normal" ? 0 : v == L"high" ? 1 : 2;
         }
         else if (a == L"--minecraft-test") minecraftTest = true;
+        else if (a == L"--after-update" && hasValue) cl.afterUpdate = DWORD(_wtoi(argv[++i]));
         else if (a == L"--test-4k") cl.test4k = true;
         else if (a == L"--scene-only")
             cl.sceneOnly = true;
@@ -182,6 +184,11 @@ int App::Run(const CommandLine& cmd) {
         }
     }
 
+    // First start in this folder: take over the settings of the version used before
+    if (!selfTest_ && !std::filesystem::exists(settingsFile_, ec)) {
+        const std::wstring from = FindOldSettings(exeDir_.wstring());
+        if (!from.empty() && std::filesystem::copy_file(from, settingsFile_, ec)) Log::Info("Settings taken over from {}", ToUtf8(from));
+    }
     settings_.Load(settingsFile_);
     if (cmd.capture) settings_.capture = *cmd.capture;
     if (cmd.clickThrough) settings_.clickThrough = *cmd.clickThrough;

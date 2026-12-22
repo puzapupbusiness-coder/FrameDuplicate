@@ -22,5 +22,5 @@ for f in $(find src -name '*.cpp'); do
 done
 x86_64-w64-mingw32-windres -I res res/frameduplicate.rc -O coff -o build/app.res
 $CXX -o out/FrameDuplicate.exe $OBJS build/imgui/*.o build/app.res -mwindows -municode -static -static-libgcc -static-libstdc++ -s \
-  -ld3d11 -ldcomp -ldxgi -ld3dcompiler_47 -ldwmapi -lwindowscodecs -lpdh -lshell32 -luser32 -lgdi32 -lole32 -luuid -limm32 -lwinmm -lpsapi -ladvapi32 -lcomctl32
+  -ld3d11 -ldcomp -ldxgi -ld3dcompiler_47 -ldwmapi -lwindowscodecs -lpdh -lshell32 -luser32 -lgdi32 -lole32 -luuid -limm32 -lwinmm -lpsapi -ladvapi32 -lcomctl32 -lwinhttp -lbcrypt
 ls -la out/FrameDuplicate.exe
