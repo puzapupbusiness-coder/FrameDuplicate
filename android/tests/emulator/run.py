@@ -321,7 +321,7 @@ def main():
     gl = sh("dumpsys SurfaceFlinger | grep GLES").strip()
     results.append("info  %s | ES %s | Android %s" % (gl[:200], hex(int(sh("getprop ro.opengles.version").strip() or 0)), sh("getprop ro.build.version.release").strip()))
     sh("logcat -G 4M; logcat -c")
-    sh("wm size 432x960; wm density 170; settings put global hide_error_dialogs 1")          # there is no real GPU: a small display keeps it fluent enough to judge
+    sh("wm size 432x960; wm density 170; settings put global hide_error_dialogs 1; settings put secure immersive_mode_confirmations confirmed")          # there is no real GPU: a small display keeps it fluent enough to judge
     time.sleep(3)
     test = [f for f in os.listdir(os.path.join(HERE, "out")) if f.startswith("FrameDuplicate-Test-") and "9.9" not in f][0]
     ok("install", "Success" in adb("install", "-r", os.path.join(HERE, "out", test), timeout=120))
