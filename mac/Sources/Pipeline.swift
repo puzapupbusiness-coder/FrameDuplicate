@@ -641,6 +641,13 @@ final class Pipeline {
         return CACurrentMediaTime() - first > 0.5
     }
 
+    /// For the automatic check: true when the GPU has finished everything handed to it
+    func isIdle() -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return pending.isEmpty
+    }
+
     func hasPicture() -> Bool {
         lock.lock()
         defer { lock.unlock() }
