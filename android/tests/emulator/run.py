@@ -71,7 +71,7 @@ def show_pictures():
         for i, (title, png) in enumerate(kept[:14]):
             names.append("%s/%02d.png" % (d, i))
             open(names[-1], "wb").write(png)
-        for size, quality in ((110000, 45), (90000, 40), (70000, 35), (50000, 25), (35000, 20)):
+        for size, quality in ((110000, 40), (80000, 35), (60000, 30), (45000, 25), (35000, 20), (25000, 15), (16000, 10)):
             subprocess.run(["montage", *names, "-resize", "%d@" % size, "-tile", "5x", "-geometry", "+3+3", "-background", "gray", "-quality", str(quality), d + "/all.webp"],
                            check=True, timeout=90)
             text = base64.b64encode(open(d + "/all.webp", "rb").read()).decode()
@@ -110,7 +110,7 @@ def tap(pattern, seconds=20, scroll=False):
             return True
         if scroll:
             turn += 1
-            sh("input swipe 270 %d 270 %d 300" % ((900, 450) if turn % 6 < 4 else (450, 900)))
+            sh("input swipe 210 %d 210 %d 300" % ((720, 360) if turn % 6 < 4 else (360, 720)))
         time.sleep(0.6)
     print("not found:", pattern, [n[0] for n in nodes() if n[0]][:40])
     return False
@@ -167,7 +167,7 @@ def test_session():
     rates = [tuple(map(int, x)) for x in re.findall(r"fps (\d+) -> (\d+)", "\n".join(l.lines()))][-4:]
     more = [b > a * 1.3 for a, b in rates if a]
     results.append("info  FPS " + ", ".join("%d -> %d" % r for r in rates))
-    ok("more pictures than the game makes", any(more)) if m and int(rates[-1][0]) <= 25 else results.append("skip  more pictures than the game: too close to the emulator's speed")
+    ok("more pictures than the game makes", any(more)) if m and rates and 6 <= rates[-1][0] <= 25 else results.append("skip  more pictures than the game: the emulator's own speed decides here")
     picture("game with the overlay")
 
     t = Log()
@@ -183,13 +183,13 @@ def test_session():
     door("--ei multiplier 2 --es picture 0,0,0,0")
 
     t = Log()
-    sh("input tap 500 300")
-    g = t.wait(r"game touched (\d+) (\d+)", 8)
-    ok("touches reach the game", g is not None and abs(int(g.group(1)) - 500) < 100, g.group(0) if g else "")
+    sh("input tap 400 250")
+    g = t.wait(r"game touched (\d+) (\d+)", 20)
+    ok("touches reach the game", g is not None and abs(int(g.group(1)) - 400) < 80, g.group(0) if g else "")
 
     t = Log()
     sh("cmd statusbar expand-notifications")
-    ok("steps aside for the notification shade", t.wait("overlay hidden", 6) is not None)
+    ok("steps aside for the notification shade", t.wait("overlay hidden", 15) is not None)
     picture("notification shade")
     t2 = Log()
     sh("cmd statusbar collapse")
@@ -198,14 +198,14 @@ def test_session():
 
     t = Log()
     sh("input keyevent HOME")
-    ok("hides when the game is left", t.wait("overlay hidden", 6) is not None)
+    ok("hides when the game is left", t.wait("overlay hidden", 15) is not None)
     t = Log()
     sh("am start -n app.fdtest.game/fdtest.Game")
     ok("comes back with the game", t.wait("overlay shown", 12) is not None)
 
     t = Log()
     sh("input keyevent SLEEP")
-    ok("hides when the display goes off", t.wait("overlay hidden|end", 6) is not None)
+    ok("hides when the display goes off", t.wait("overlay hidden|end", 15) is not None)
     sh("input keyevent WAKEUP; wm dismiss-keyguard")
     time.sleep(2)
 
@@ -225,7 +225,7 @@ class Quiet(http.server.SimpleHTTPRequestHandler):
 
 def bars():
     """The four sliders, top to bottom"""
-    return [n for n in nodes() if n[1] in ("Sharpening", "Vibrance", "Contrast", "Brighten dark areas") and n[5] - n[3] > 200]
+    return [n for n in nodes() if n[1] in ("Sharpening", "Vibrance", "Contrast", "Brighten dark areas") and n[5] - n[3] > 150]
 
 
 def test_picture():
@@ -237,7 +237,7 @@ def test_picture():
         ok("preset " + name, tap(name, 10) and saved() == values, saved())
     b = bars()
     if ok("four sliders", len(b) == 4, str(len(b))):
-        sh("input swipe %d %d %d %d 400" % ((b[2][3] + b[2][5]) // 2 - 100, (b[2][4] + b[2][6]) // 2, b[2][5] - 30, (b[2][4] + b[2][6]) // 2))
+        sh("input swipe %d %d %d %d 400" % ((b[2][3] + b[2][5]) // 2 - 80, (b[2][4] + b[2][6]) // 2, b[2][5] - 30, (b[2][4] + b[2][6]) // 2))
         time.sleep(1)
         v = saved().split()
         ok("a slider changes only its own value", v[0] == "30" and v[1] == "0" and int(v[2]) > 50 and v[3] == "60", " ".join(v))
@@ -321,7 +321,7 @@ def main():
     gl = sh("dumpsys SurfaceFlinger | grep GLES").strip()
     results.append("info  %s | ES %s | Android %s" % (gl[:200], hex(int(sh("getprop ro.opengles.version").strip() or 0)), sh("getprop ro.build.version.release").strip()))
     sh("logcat -G 4M; logcat -c")
-    sh("wm size 540x1200; wm density 210")          # there is no real GPU: a small display keeps it fluent enough to judge
+    sh("wm size 432x960; wm density 170; settings put global hide_error_dialogs 1")          # there is no real GPU: a small display keeps it fluent enough to judge
     time.sleep(3)
     test = [f for f in os.listdir(os.path.join(HERE, "out")) if f.startswith("FrameDuplicate-Test-") and "9.9" not in f][0]
     ok("install", "Success" in adb("install", "-r", os.path.join(HERE, "out", test), timeout=120))

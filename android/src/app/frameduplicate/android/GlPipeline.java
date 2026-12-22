@@ -143,7 +143,7 @@ final class GlPipeline {
     private double refresh = 1.0 / 60;
     private Pacer pacer = new Pacer();
     private double gpuCost;
-    private int slowCount, easyCount, easyNeeded = 600;
+    private int slowCount, heavyCount, easyCount, easyNeeded = 600;
     private int shownId;
     private float shownT = -1;
     private boolean skipped;
@@ -437,11 +437,14 @@ final class GlPipeline {
     /** Too heavy for this phone while the game runs: analyse a smaller picture. Room to spare: go back up. */
     private void manage(double seconds) {
         gpuCost += (seconds - gpuCost) * 0.1;
-        slowCount = gpuCost > interval * 0.4 ? slowCount + 1 : 0;
+        // A game that we slow down ourselves must not make its longer interval look like more room
+        double room = Math.min(interval, 1 / 30.0);
+        slowCount = gpuCost > room * 0.4 ? slowCount + 1 : 0;
+        heavyCount = seconds > room * 0.8 ? heavyCount + 1 : 0;         // far too much: do not wait for the average
         int next = Math.min(step + 1, HEIGHTS.length - 1);
         double growth = Math.pow(HEIGHTS[next] / (double) HEIGHTS[step], 2);
-        easyCount = next > step && gpuCost * growth < interval * 0.25 ? easyCount + 1 : 0;
-        if (slowCount > 25 && step > 0) {
+        easyCount = next > step && gpuCost * growth < room * 0.25 ? easyCount + 1 : 0;
+        if ((slowCount > 25 || heavyCount > 4) && step > 0) {
             step--;
             easyNeeded = Math.min(easyNeeded * 2, 20000);
         } else if (easyCount > easyNeeded) {
@@ -456,6 +459,7 @@ final class GlPipeline {
     void useStep(int n) {
         step = n;
         slowCount = 0;
+        heavyCount = 0;
         easyCount = 0;
         gpuCost = 0;
         if (outW > 0) sizes = new Sizes(outW, outH, HEIGHTS[step]);
