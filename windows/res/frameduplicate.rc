@@ -6,8 +6,8 @@
 103 RCDATA "fonts/Inter-SemiBold.ttf"
 104 RCDATA "fonts/Inter-Bold.ttf"
 VS_VERSION_INFO VERSIONINFO
-FILEVERSION 4,35,0,0
-PRODUCTVERSION 4,35,0,0
+FILEVERSION @V@,0,0
+PRODUCTVERSION @V@,0,0
 BEGIN
   BLOCK "StringFileInfo"
   BEGIN
@@ -15,7 +15,7 @@ BEGIN
     BEGIN
       VALUE "FileDescription", "FrameDuplicate - frame generation for any window"
       VALUE "ProductName", "FrameDuplicate"
-      VALUE "FileVersion", "4.35.0"
+      VALUE "FileVersion", "@N@"
       VALUE "LegalCopyright", "MIT. Based on ElmujaFGen (MIT). Uses Dear ImGui, nlohmann/json, Inter font (OFL)"
     END
   END

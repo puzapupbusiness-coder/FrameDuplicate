@@ -55,6 +55,7 @@ bool Settings::Load(const std::filesystem::path& file) {
         genMode = mode >= kGenX2 ? mode : kGenX2;
         vrr = j.value("vrr", vrr);
         lowLatency = j.value("lowLatency", lowLatency);
+        halfRate = j.value("halfRate", halfRate);
         performanceGuard = j.value("performanceGuard", performanceGuard);
         forceRun = j.value("forceRun", forceRun);
         forceHighOnly = j.value("forceHighOnly", forceHighOnly);
@@ -93,6 +94,7 @@ bool Settings::Save(const std::filesystem::path& file) const {
     j["genMode"] = GenModeName(genMode);
     j["vrr"] = vrr;
     j["lowLatency"] = lowLatency;
+    j["halfRate"] = halfRate;
     j["performanceGuard"] = performanceGuard;
     j["forceRun"] = forceRun;
     if (forceHighOnly) j["forceHighOnly"] = true;

@@ -42,6 +42,7 @@ struct Settings {
     int genMode = kGenX2;       // какой режим генерации включать: kGenX2 / kGenX3 / kGenAuto (Ctrl+Alt+M)
     bool vrr = false;          // VRR / G-Sync: выводить кадры в точное время, без ожидания vblank
     bool lowLatency = false;   // низкая задержка: кадр игры сразу, дальше экстраполяция (экспериментально)
+    bool halfRate = false;     // Auto shows a picture on every second refresh: about half the GPU work
     std::string language = "en";  // FrameBoost UI language code (ui/Strings.h)
     bool performanceGuard = true;
     bool forceRun = false;

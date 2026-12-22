@@ -517,13 +517,14 @@ void DrawPanel(ViewModel& vm, ViewActions& act, const ViewFonts& fonts, float sc
         RowDef rows[] = {
             {T(S_SMART), T(S_SMART_SUB), &vm.smart},
             {T(S_LOWLAT), T(S_LOWLAT_SUB), &vm.lowLatency},
+            {T(S_HALF), T(S_HALF_SUB), &vm.halfRate},
             {T(S_PROTECT), T(S_PROTECT_SUB), &vm.protectFps},
             {T(S_STATS), nullptr, &vm.showStats},
             {T(S_VRR), T(S_VRR_SUB), &vm.vrr},
             {T(S_SAMPLES), T(S_SAMPLES_SUB), &vm.samples},
             {T(S_FORCE), T(S_FORCE_SUB), &vm.forceRun},
         };
-        const int n = 7;
+        const int n = 8;
         const float rh = 47 * S, pad = 14 * S;
         const float top = y, hgt = n * rh + 8 * S + 48 * S;
         Glass(dl, ImVec2(x0, top), ImVec2(x1, top + hgt), 20 * S, 0.07f);

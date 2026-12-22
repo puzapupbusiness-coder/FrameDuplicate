@@ -14,7 +14,7 @@
 //  16 — сумма ошибок блоков в текущей паре (×1024, CountCS копит, DecideCS обнуляет)
 //  20 — средняя ошибка блока в последней паре (×1024, для стенда)
 
-Texture2D<float4> FlowAB : register(t0);  // z — средняя ошибка блока (0…1)
+Texture2D<float4> FlowAB : register(t0);  // z — средняя ошибка блока (0…1), w — the same without a change of light
 Texture2D<float4> FlowBA : register(t1);
 RWByteAddressBuffer State : register(u0);
 
@@ -37,8 +37,10 @@ void CountCS(uint3 id : SV_DispatchThreadID, uint gi : SV_GroupIndex) {
     GroupMemoryBarrierWithGroupSync();
     if (all(id.xy < GridSize)) {
         // Блок «плохой», только если не нашёлся ни в одну сторону: у перекрытий хотя бы одна сторона хорошая
-        const float e = min(FlowAB.Load(int3(id.xy, 0)).z, FlowBA.Load(int3(id.xy, 0)).z);
-        if (e > BadError) InterlockedAdd(g_bad, 1);
+        const float2 ab = FlowAB.Load(int3(id.xy, 0)).zw, ba = FlowBA.Load(int3(id.xy, 0)).zw;
+        const float e = min(ab.x, ba.x);
+        // FrameDuplicate 4.37: when the texture still matches, only the light changed (a flash) — not a new scene
+        if (e > BadError && min(ab.y, ba.y) > 0.03) InterlockedAdd(g_bad, 1);
         InterlockedAdd(g_err, uint(e * 1024.0));
     }
     GroupMemoryBarrierWithGroupSync();

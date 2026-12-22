@@ -433,6 +433,7 @@ bool App::StartSession(HWND hwnd) {
     cfg.genMode = settings_.EffectiveMode();
     cfg.vrr = settings_.vrr;
     cfg.lowLatency = settings_.lowLatency;
+    cfg.halfRate = settings_.halfRate;
     cfg.autoDepth = cmd_.autoDepth;
     cfg.modeHotkey = modeHotkey_;
     cfg.diagDump = cmd_.diagDump;
@@ -802,6 +803,7 @@ void App::ApplyFromPanel() {
     engineModeSent_ = EngineMode();
     UpdateBypass();
     session_->SetLowLatency(settings_.lowLatency);
+    session_->SetHalfRate(settings_.halfRate);
     session_->SetShowStats(settings_.showStats);
     session_->SetVrr(settings_.vrr);
     session_->SetForceRun(settings_.forceRun);

@@ -414,6 +414,7 @@ bool Session::Start(const SessionConfig& cfg, std::string* error) {
     genMode_ = cfg.genMode;
     vrr_ = cfg.vrr;
     lowLatency_ = cfg.lowLatency;
+    halfRate_ = cfg.halfRate;
     mirror_ = -1;
 
     std::promise<std::string> promise;
@@ -652,6 +653,7 @@ void Session::RenderThread(std::promise<std::string> initResult) {
     double autoDepthRetryMs = kAutoDepthRetryMs;
     int lastMode = 0;
     bool lastLowLat = lowLatency_.load();
+    bool skipRefresh = false;
     std::deque<PendingPresent> pending;
     StatsWindow win;
     win.start = sessionStart;
@@ -1391,6 +1393,13 @@ void Session::RenderThread(std::promise<std::string> initResult) {
                         continue;
                     }
                     fixedBudget = std::min(fixedBudget - 1.0, 1.0);
+                }
+            } else if (halfRate_.load() && streaming && gameMs > 2.0 * periodMs) {
+                // Every second refresh, evenly spaced. Not when the game itself is faster than that.
+                skipRefresh = !skipRefresh;
+                if (skipRefresh) {
+                    publishStatsIfDue();
+                    continue;
                 }
             }
             const int64_t c = presentAt - MsToQpc(autoDelayMs);

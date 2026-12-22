@@ -31,20 +31,52 @@ cbuffer Params : register(b0) {
 
 static float g_ref[BS * BS];  // блок кадра From — читаем один раз
 
+static float g_e[BS * BS];
+
+// FrameDuplicate 4.37: tolerates a change of light — a muzzle flash, a lamp, walking out of a cave. A part of the
+// difference that is the same for the whole block counts only a third on coarse levels and a tenth on the fine one,
+// so the search follows the texture and not the brightness (+2 dB on scenes that get lighter, others unchanged).
 float BlockSad(int2 origin, int2 v) {
     const int2 m = LevelSize - 1;
-    float sum = 0;
+    float sum = 0, light = 0;
     // FrameBoost: wider window on coarse levels (few blocks there, so it is cheap) — fewer wrong vectors
     [branch] if (Overlap > 0) {
-        const int n = BS + 2 * Overlap;
+        const int n = BS + 2 * Overlap;  // Overlap is at most 4: at most 8 samples per side
+        const int count = (n >> 1) * (n >> 1);
         // Stratified samples keep the 16x16 support with a quarter of the reads.
+        int c = 0;
         [loop] for (int wy = 0; wy < n; wy += 2)
             [loop] for (int wx = 0; wx < n; wx += 2) {
                 const int2 q = origin + int2(wx + ((wy >> 1) & 1), wy + ((wx >> 1) & 1)) - Overlap;
-                sum += abs(From.Load(int3(clamp(q, int2(0, 0), m), 0)) - To.Load(int3(clamp(q + v, int2(0, 0), m), 0)));
+                const float e = From.Load(int3(clamp(q, int2(0, 0), m), 0)) - To.Load(int3(clamp(q + v, int2(0, 0), m), 0));
+                g_e[c++] = e;
+                light += e;
             }
-        return sum * 4.0 / float(n * n);
+        light /= float(count);
+        [loop] for (int i = 0; i < count; ++i) sum += abs(g_e[i] - light);
+        return sum / float(count) + 0.35 * abs(light);
     }
+    float4 e4[BS * BS / 4];  // four pixels at a time: half the code for the shader compiler
+    [unroll] for (int y = 0; y < BS; ++y)
+        [unroll] for (int x = 0; x < BS; x += 4) {
+            const int2 q = origin + int2(x, y) + v;
+            const int4 qx = clamp(q.x + int4(0, 1, 2, 3), 0, m.x);
+            const int qy = clamp(q.y, 0, m.y);
+            const float4 t = float4(To.Load(int3(qx.x, qy, 0)), To.Load(int3(qx.y, qy, 0)), To.Load(int3(qx.z, qy, 0)), To.Load(int3(qx.w, qy, 0)));
+            const int k = y * BS + x;
+            const float4 e = float4(g_ref[k], g_ref[k + 1], g_ref[k + 2], g_ref[k + 3]) - t;
+            e4[k / 4] = e;
+            light += dot(e, 1);
+        }
+    light *= 1.0 / (BS * BS);
+    [unroll] for (int k = 0; k < BS * BS / 4; ++k) sum += dot(abs(e4[k] - light), 1);
+    return sum * (1.0 / (BS * BS)) + 0.1 * abs(light);
+}
+
+// The plain difference, brightness included: SceneCut.hlsl tells a new scene from a moving one with it
+float PlainSad(int2 origin, int2 v) {
+    const int2 m = LevelSize - 1;
+    float sum = 0;
     [unroll] for (int y = 0; y < BS; ++y)
         [unroll] for (int x = 0; x < BS; ++x)
             sum += abs(g_ref[y * BS + x] - To.Load(int3(clamp(origin + int2(x, y) + v, int2(0, 0), m), 0)));
@@ -154,12 +186,14 @@ void CSMain(uint3 id : SV_DispatchThreadID) {
     float2 fbest = float2(best);
     [branch] if (Subpixel != 0) {
         const float c0 = bestSad;
-        const float xl = BlockSad(origin, best + int2(-1, 0)), xr = BlockSad(origin, best + int2(1, 0));
-        const float yu = BlockSad(origin, best + int2(0, -1)), yd = BlockSad(origin, best + int2(0, 1));
+        float side[4];  // left, right, up, down
+        [loop] for (int k = 0; k < 4; ++k)
+            side[k] = BlockSad(origin, best + (k < 2 ? int2(k * 2 - 1, 0) : int2(0, k * 2 - 5)));
+        const float xl = side[0], xr = side[1], yu = side[2], yd = side[3];
         const float dx = xl + xr - 2 * c0, dy = yu + yd - 2 * c0;
         if (dx > 1e-6) fbest.x += clamp(0.5 * (xl - xr) / dx, -0.5, 0.5);
         if (dy > 1e-6) fbest.y += clamp(0.5 * (yu - yd) / dy, -0.5, 0.5);
     }
 
-    Flow[id.xy] = float4(fbest, bestSad, 0);
+    Flow[id.xy] = float4(fbest, PlainSad(origin, best), bestSad);  // w — the same without the change of light
 }

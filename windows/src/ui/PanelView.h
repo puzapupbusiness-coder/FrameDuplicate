@@ -27,7 +27,7 @@ struct ViewModel {
     std::string diag;  // GPU name, FrameBoost GPU time, GPU load (one line)  // x = window FPS, y = on-screen FPS, oldest first
     // settings (the view edits these; the host applies changes)
     int mode = kViewAuto;
-    bool smart = true, lowLatency = false, protectFps = false, showStats = false, vrr = false, samples = false, forceRun = false;
+    bool smart = true, lowLatency = false, halfRate = false, protectFps = false, showStats = false, vrr = false, samples = false, forceRun = false;
     bool testScene = false;
     bool advancedOpen = false;
     // FrameBoost 1.x leftovers

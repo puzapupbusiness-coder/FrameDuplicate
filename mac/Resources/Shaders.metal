@@ -62,7 +62,7 @@ struct StatsRead { uint sad; uint mag; uint diff; uint count; };
 static bool isCut(constant StatsRead& s) {
     const float n = max(float(s.count), 1.0f) * 1024.0f;
     const float sad = float(s.sad) / n, diff = float(s.diff) / n;
-    return sad > 0.09f && sad > 0.55f * diff;
+    return sad > 0.045f && sad > 0.30f * diff;
 }
 
 // ---------------------------------------------------------------- pyramid
@@ -99,21 +99,38 @@ static float loadY(texture2d<float, access::read> t, int2 p, int2 m) {
     return t.read(uint2(clamp(p, int2(0), m)), 0).x;
 }
 
+// Block difference that tolerates a change of light: a muzzle flash, a lamp, walking out of a cave. A part that is
+// the same for the whole block counts only a third on coarse levels and a tenth on the fine one, so the search
+// follows the texture and not the brightness.
 static float blockSad(texture2d<float, access::read> a, texture2d<float, access::read> b,
                       thread const float* ref, int2 origin, int2 v, int2 m, int overlap) {
-    float sum = 0.0f;
-    if (overlap > 0) {
+    float e[BS * BS];
+    float sum = 0.0f, light = 0.0f;
+    int c = 0;
+    if (overlap > 0) {                         // at most (8 + 2 * 4) / 2 = 8 samples per side
         const int n = BS + 2 * overlap;
         for (int y = 0; y < n; y += 2)
             for (int x = 0; x < n; x += 2) {
                 const int2 q = origin + int2(x + ((y >> 1) & 1), y + ((x >> 1) & 1)) - overlap;
-                sum += abs(loadY(a, q, m) - loadY(b, q + v, m));
+                e[c] = loadY(a, q, m) - loadY(b, q + v, m);
+                light += e[c++];
             }
-        return sum * 4.0f / float(n * n);
+    } else {
+        for (int y = 0; y < BS; ++y)
+            for (int x = 0; x < BS; ++x) {
+                e[c] = ref[c] - loadY(b, origin + int2(x, y) + v, m);
+                light += e[c++];
+            }
     }
-    for (int y = 0; y < BS; ++y)
-        for (int x = 0; x < BS; ++x)
-            sum += abs(ref[y * BS + x] - loadY(b, origin + int2(x, y) + v, m));
+    light /= float(c);
+    for (int i = 0; i < c; ++i) sum += abs(e[i] - light);
+    return sum / float(c) + (overlap > 0 ? 0.35f : 0.1f) * abs(light);
+}
+
+// The plain difference, brightness included: tells a new scene from a moving one
+static float plainSad(texture2d<float, access::read> b, thread const float* ref, int2 origin, int2 v, int2 m) {
+    float sum = 0.0f;
+    for (int i = 0; i < BS * BS; ++i) sum += abs(ref[i] - loadY(b, origin + int2(i % BS, i / BS) + v, m));
     return sum / float(BS * BS);
 }
 
@@ -223,7 +240,7 @@ kernel void flowCS(texture2d<float, access::read> from [[texture(0)]],
         if (ex > 1e-6f) f.x += clamp(0.5f * (l - r) / ex, -0.5f, 0.5f);
         if (ey > 1e-6f) f.y += clamp(0.5f * (u - w) / ey, -0.5f, 0.5f);
     }
-    flow.write(float4(f.x, f.y, bestSad, 0.0f), id);
+    flow.write(float4(f.x, f.y, plainSad(to, ref, origin, best, m), bestSad), id);
 }
 
 kernel void statsCS(texture2d<float, access::read> flow [[texture(0)]],
@@ -239,7 +256,8 @@ kernel void statsCS(texture2d<float, access::read> flow [[texture(0)]],
         const int2 p = int2(id) * BS + int2(2 + (k & 1) * 4, 2 + (k >> 1) * 4);
         d += abs(loadY(lumaA, p, m) - loadY(lumaB, p, m)) * 0.25f;
     }
-    atomic_fetch_add_explicit(&S.sad, uint(min(f.z, 1.0f) * 1024.0f), memory_order_relaxed);
+    // Where the shapes still match only the light changed: a flash is not a new scene
+    if (f.w > 0.03f) atomic_fetch_add_explicit(&S.sad, uint(min(f.z, 1.0f) * 1024.0f), memory_order_relaxed);
     atomic_fetch_add_explicit(&S.mag, uint(min(length(f.xy), 64.0f) * 1024.0f), memory_order_relaxed);
     atomic_fetch_add_explicit(&S.diff, uint(min(d, 1.0f) * 1024.0f), memory_order_relaxed);
     atomic_fetch_add_explicit(&S.count, 1u, memory_order_relaxed);

@@ -194,6 +194,14 @@ const char* kText[S_COUNT][kLanguageCount] = {
      "Predecir fotogramas para responder más rápido", "Prédire les images pour réagir plus vite", "Prever quadros para resposta mais rápida",
      "Prevedere i fotogrammi per una risposta più rapida", "Przewiduj klatki dla szybszej reakcji", "Frames voorspellen voor snellere reactie",
      "Предсказывать кадры для быстрого отклика"},
+    // S_HALF
+    {"Auto at half rate", "Otomatikte yarı hız", "Auto mit halber Rate", "Auto a media velocidad", "Auto à mi-vitesse", "Auto pela metade",
+     "Auto a metà frequenza", "Auto z połową klatek", "Auto op halve snelheid", "Авто на половине частоты"},
+    // S_HALF_SUB
+    {"120 on a 240 Hz display, half the GPU work", "240 Hz ekranda 120 kare, ekran kartına yarı yük", "120 bei 240 Hz, halbe GPU-Last",
+     "120 en una pantalla de 240 Hz, mitad de GPU", "120 sur un écran 240 Hz, moitié moins de GPU", "120 numa tela de 240 Hz, metade da GPU",
+     "120 su uno schermo a 240 Hz, metà GPU", "120 na ekranie 240 Hz, połowa pracy GPU", "120 op een 240Hz-scherm, half zoveel GPU",
+     "120 на экране 240 Гц, вдвое меньше нагрузки"},
     // S_PROTECT
     {"Protect game FPS", "Oyunun FPS'ini koru", "Spiel-FPS schützen", "Proteger los FPS del juego", "Protéger les FPS du jeu",
      "Proteger o FPS do jogo", "Proteggi gli FPS del gioco", "Chroń FPS gry", "Game-FPS beschermen", "Беречь FPS игры"},

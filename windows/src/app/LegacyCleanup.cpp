@@ -271,7 +271,7 @@ bool RemoveLegacyInstall(const std::wstring& dir) {
 }
 
 // ---------------------------------------------------------------------------
-// Older FrameBoost downloads
+// Older FrameBoost and FrameDuplicate downloads
 // ---------------------------------------------------------------------------
 namespace {
 std::wstring KnownFolder(int csidl) {
@@ -298,6 +298,21 @@ bool IsInside(const std::wstring& child, const std::wstring& parent) {
     const std::wstring c = scan::Lw(child), p = scan::Lw(parent);
     return c == p || (c.size() > p.size() && c.compare(0, p.size(), p) == 0 && c[p.size()] == L'\\');
 }
+std::wstring NameOf(const std::wstring& p) { return scan::Lw(p.substr(p.find_last_of(L'\\') + 1)); }
+bool Starts(const std::wstring& s, const wchar_t* with) { return s.rfind(with, 0) == 0; }
+bool Ends(const std::wstring& s, const std::wstring& e) { return s.size() >= e.size() && s.compare(s.size() - e.size(), e.size(), e) == 0; }
+bool OurName(const std::wstring& lower) { return Starts(lower, L"frameboost") || Starts(lower, L"frameduplicate"); }
+bool HasOurExe(const std::wstring& dir) { return scan::IsFile(dir + L"\\FrameBoost.exe") || scan::IsFile(dir + L"\\FrameDuplicate.exe"); }
+// Version number stored in a program, 0 if it has none
+uint64_t ExeVersion(const std::wstring& exe) {
+    DWORD zero = 0;
+    const DWORD n = GetFileVersionInfoSizeW(exe.c_str(), &zero);
+    std::vector<char> data(n);
+    VS_FIXEDFILEINFO* info = nullptr;
+    UINT len = 0;
+    if (n == 0 || !GetFileVersionInfoW(exe.c_str(), 0, n, data.data()) || !VerQueryValueW(data.data(), L"\\", (void**)&info, &len) || !info) return 0;
+    return (uint64_t(info->dwFileVersionMS) << 32) | info->dwFileVersionLS;
+}
 }  // namespace
 
 OldCopies FindOldCopies() {
@@ -309,7 +324,7 @@ OldCopies FindOldCopies() {
     std::wstring selfDir = DirOf(self);
     {
         const std::wstring sd = scan::Lw(selfDir.substr(selfDir.find_last_of(L'\\') + 1));
-        if (sd.rfind(L"frameboost", 0) != 0) selfDir = self;  // protect just the exe
+        if (!OurName(sd)) selfDir = self;  // protect just the exe
     }
     const std::wstring selfExe = scan::Lw(self);
 
@@ -319,7 +334,7 @@ OldCopies FindOldCopies() {
     // and the whole download folder goes, not only the inner FrameBoost folder (the empty FrameBoost-4.x folders
     // and their logs were left behind)
     auto hasExe = [&](const std::wstring& dir) {
-        if (scan::IsFile(dir + L"\\FrameBoost.exe")) return true;
+        if (HasOurExe(dir)) return true;
         WIN32_FIND_DATAW f;
         HANDLE h = FindFirstFileW((dir + L"\\*").c_str(), &f);
         bool found = false;
@@ -327,12 +342,20 @@ OldCopies FindOldCopies() {
             do {
                 const std::wstring n = f.cFileName;
                 if ((f.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) && n != L"." && n != L".." &&
-                    scan::IsFile(dir + L"\\" + n + L"\\FrameBoost.exe"))
+                    HasOurExe(dir + L"\\" + n))
                     found = true;
             } while (!found && FindNextFileW(h, &f));
             FindClose(h);
         }
         return found;
+    };
+    // FrameDuplicate 4.38: a copy newer than this one is not an old version
+    const uint64_t ownVersion = ExeVersion(self);
+    auto newer = [&](const std::wstring& path) {
+        if (Ends(scan::Lw(path), L".exe")) return ExeVersion(path) > ownVersion;
+        const std::wstring exe = L"\\FrameDuplicate.exe";
+        if (ExeVersion(path + exe) > ownVersion) return true;
+        return ExeVersion(path + L"\\FrameDuplicate" + exe) > ownVersion;
     };
     // FrameBoost 4.18: a FrameBoost* folder with no program left in it — empty, or only logs and settings
     std::function<bool(const std::wstring&, int)> onlyLeftovers = [&](const std::wstring& dir, int depth) {
@@ -362,21 +385,23 @@ OldCopies FindOldCopies() {
             const bool parentIsRoot = std::any_of(roots.begin(), roots.end(), [&](const std::wstring& r) {
                 return scan::Lw(r) == scan::Lw(parent);
             });
-            if (!parentIsRoot && pn.rfind(L"frameboost", 0) == 0) path = parent;
+            if (!parentIsRoot && OurName(pn)) path = parent;
         }
         if (IsInside(selfDir, path) || IsInside(path, selfDir)) return;  // never the running copy
-        if (isDir) {  // only folders named FrameBoost*, never a root folder itself
+        if (isDir) {  // only folders with our name, never a root folder itself
             const std::wstring n = scan::Lw(path.substr(path.find_last_of(L'\\') + 1));
-            if (n.rfind(L"frameboost", 0) != 0) return;
+            if (!OurName(n)) return;
             if (std::any_of(roots.begin(), roots.end(), [&](const std::wstring& r) { return scan::Lw(r) == scan::Lw(path); }))
                 return;
         }
-        if (isDir && !hasExe(path) && !onlyLeftovers(path, 0)) return;
+        // A folder called FrameDuplicate without the program may be the source code or something of the user's
+        if (isDir && !hasExe(path) && !(Starts(NameOf(path), L"frameboost") && onlyLeftovers(path, 0))) return;
+        if (newer(path)) return;
         out.paths.push_back(path);
     };
     for (const std::wstring& root : roots) {
         if (root.empty() || !scan::IsDir(root)) continue;
-        // depth 0 and 1: zips, folders and loose exes named FrameBoost*
+        // depth 0 and 1: zips, folders and loose exes with our name
         std::vector<std::wstring> dirs = {root};
         WIN32_FIND_DATAW fd;
         HANDLE h = FindFirstFileW((root + L"\\*").c_str(), &fd);
@@ -390,19 +415,21 @@ OldCopies FindOldCopies() {
             FindClose(h);
         }
         for (const std::wstring& d : dirs) {
-            HANDLE g = FindFirstFileW((d + L"\\FrameBoost*").c_str(), &fd);
+            HANDLE g = FindFirstFileW((d + L"\\Frame*").c_str(), &fd);
             if (g == INVALID_HANDLE_VALUE) continue;
             do {
                 const std::wstring n = fd.cFileName, ln = scan::Lw(n);
                 const std::wstring full = d + L"\\" + n;
+                if (!OurName(ln)) continue;
                 if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)
                     consider(full, true);
-                else if (ln.size() > 4 && ln.substr(ln.size() - 4) == L".zip")
-                    consider(full, false);
+                else if (Ends(ln, L".zip")) {  // not FrameDuplicate-main.zip, the source code
+                    if (Starts(ln, L"frameboost") || Starts(ln, L"frameduplicate-windows")) consider(full, false);
+                }
                 else if (ln.size() > 4 && ln.substr(ln.size() - 4) == L".exe" && scan::Lw(full) != selfExe) {
                     // FrameBoost.exe inside a FrameBoost* folder → that folder; anywhere else → only the exe
                     const std::wstring dn = scan::Lw(d.substr(d.find_last_of(L'\\') + 1));
-                    if (ln == L"frameboost.exe" && dn.rfind(L"frameboost", 0) == 0) consider(d, true);
+                    if ((ln == L"frameboost.exe" || ln == L"frameduplicate.exe") && OurName(dn)) consider(d, true);
                     else consider(full, false);
                 }
             } while (FindNextFileW(g, &fd));
@@ -422,7 +449,7 @@ OldCopies FindOldCopies() {
             kept.push_back(p);
     out.paths = kept;
     for (auto& p : out.paths) out.megabytes += SizeOf(p) / (1024.0 * 1024.0);
-    if (!out.paths.empty()) Log::Info("Found {} older FrameBoost download(s), {:.0f} MB", out.paths.size(), out.megabytes);
+    if (!out.paths.empty()) Log::Info("Found {} older download(s), {:.0f} MB", out.paths.size(), out.megabytes);
     return out;
 }
 
@@ -437,7 +464,7 @@ int RecycleOldCopies(const OldCopies& c) {
         op.fFlags = FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_NOERRORUI | FOF_SILENT;
         if (SHFileOperationW(&op) == 0 && !op.fAnyOperationsAborted) ++moved;
     }
-    Log::Info("Moved {} older FrameBoost download(s) to the Recycle Bin", moved);
+    Log::Info("Moved {} older download(s) to the Recycle Bin", moved);
     return moved;
 }
 

@@ -382,6 +382,7 @@ void Panel::BuildView() {
     vm_.mode = IsFixedMultiplier(st.genMode) ? st.genMode : kGenAuto;
     vm_.smart = st.smartBypass;
     vm_.lowLatency = st.lowLatency;
+    vm_.halfRate = st.halfRate;
     vm_.protectFps = st.gpuPriority == 0;
     vm_.showStats = st.showStats;
     vm_.vrr = st.vrr;
@@ -456,6 +457,7 @@ void Panel::ApplyActions(const ViewActions& act) {
         st.generation = true;
         st.smartBypass = vm_.smart;
         st.lowLatency = vm_.lowLatency;
+        st.halfRate = vm_.halfRate;
         st.showStats = vm_.showStats;
         st.vrr = vm_.vrr;
         st.saveSamples = vm_.samples;

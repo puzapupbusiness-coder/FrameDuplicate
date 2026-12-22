@@ -17,8 +17,8 @@ bool RemoveLegacyInstall(const std::wstring& dir);
 // on the Desktop or in Documents. Empty when there is none.
 std::wstring FindOldSettings(const std::wstring& ownDir);
 
-// Older FrameBoost downloads (zips, extracted folders, the 1.x cache) found in Downloads / Desktop /
-// Documents and %LOCALAPPDATA%\FrameBoost. The running copy is never included.
+// Older FrameBoost and FrameDuplicate downloads (zips, extracted folders, the 1.x cache) found in Downloads / Desktop /
+// Documents and %LOCALAPPDATA%\FrameBoost. The running copy and newer copies are never included.
 struct OldCopies {
     std::vector<std::wstring> paths;
     double megabytes = 0;
