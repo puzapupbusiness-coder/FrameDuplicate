@@ -379,7 +379,8 @@ void Panel::BuildView() {
     vm_.bypass = app_->Bypassed();
     vm_.autoFallback = app_->UsingAutoFallback();
     vm_.testScene = app_->TestSceneRunning();
-    vm_.mode = IsFixedMultiplier(st.genMode) ? st.genMode : kGenAuto;
+    vm_.mode = !st.generation ? kGenOff : IsFixedMultiplier(st.genMode) ? st.genMode : kGenAuto;
+    vm_.picture = st.picture;
     vm_.smart = st.smartBypass;
     vm_.lowLatency = st.lowLatency;
     vm_.halfRate = st.halfRate;
@@ -453,8 +454,8 @@ void Panel::ApplyActions(const ViewActions& act) {
         app_->UpdateTrayTip();
     }
     if (act.settingsChanged) {
-        st.genMode = vm_.mode;
-        st.generation = true;
+        st.generation = vm_.mode != kGenOff;
+        if (st.generation) st.genMode = vm_.mode;  // "Off" keeps the multiplier for the hotkey
         st.smartBypass = vm_.smart;
         st.lowLatency = vm_.lowLatency;
         st.halfRate = vm_.halfRate;
@@ -465,6 +466,10 @@ void Panel::ApplyActions(const ViewActions& act) {
         const int prio = vm_.protectFps ? 0 : 1;
         if (prio != st.gpuPriority) app_->SetGpuPriorityFromPanel(prio);
         app_->ApplyFromPanel();
+    }
+    if (act.pictureChanged || act.pictureDone) {
+        st.picture = vm_.picture;
+        app_->ApplyPicture(act.pictureDone);
     }
     if (act.cleanup) {
         std::vector<LegacyInstall> leg;
@@ -512,7 +517,7 @@ void Panel::ApplyActions(const ViewActions& act) {
     if (act.minimize) ShowWindow(hwnd_, SW_MINIMIZE);
     if (act.maximize) ShowWindow(hwnd_, IsZoomed(hwnd_) ? SW_RESTORE : SW_MAXIMIZE);
     if (act.close) PostMessageW(app_->MainHwnd(), WM_CLOSE, 0, 0);
-    if (act.select >= 0 || act.start || act.stop || act.settingsChanged || act.languageChanged) idleFrames_ = 0;
+    if (act.select >= 0 || act.start || act.stop || act.settingsChanged || act.languageChanged || act.pictureChanged) idleFrames_ = 0;
 }
 
 // ---------------------------------------------------------------------------

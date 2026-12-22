@@ -128,6 +128,12 @@ int main(int argc, char** argv) {
     if (state == "running") { vm.running = true; vm.targetTitle = "Night Drive"; vm.targetExe = "nightdrive.exe"; vm.gameFps = 48; vm.outFps = 144; for (int i = 0; i < 60; i++) { float g = 46 + 4 * std::sin(i * 0.35f) + (i > 40 ? -6 : 0); vm.fpsHistory.push_back(ImVec2(g, i < 3 ? g : 144 - (i % 17 == 0 ? 6 : 0))); } }
     if (state == "bypass") { vm.running = true; vm.bypass = true; vm.targetTitle = "Block World"; vm.targetExe = "blockworld.exe"; vm.gameFps = 212; }
     if (state == "legacy") vm.legacyNames = {"Night Drive", "Sky Runner"};
+    if (state.starts_with("pic")) { vm.page = 1; vm.picture = {40, 45, 20, 0}; }
+    if (state == "piccustom") vm.picture = {75, 10, 0, 35};
+    if (state == "picmsg") { vm.message = T(S_MSG_FAILED); vm.messageError = true; vm.picture = {30, 0, 0, 60}; }
+    if (state == "picrun") { vm.running = true; vm.picture = {30, 0, 0, 60}; }
+    if (state == "off") vm.mode = kViewOff;
+    if (state == "old") { vm.oldCount = 3; vm.oldMB = 28; }
     if (state == "adv") vm.advancedOpen = true;
     if (state == "lang") { /* opens the language popup below */ }
     std::vector<float> fb;

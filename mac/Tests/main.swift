@@ -38,18 +38,24 @@ func pixel(_ x: Int, _ y: Int, _ shift: Int) -> UInt8 {
     if isHud(x, y) { return 255 }
     return world[(y + 40) * 2600 + x + shift]
 }
-func picture(_ shift: Int) -> CVPixelBuffer {
+/// `light` dims the whole picture, `other` shows a different scene
+func picture(_ shift: Int, light: Float = 1, other: Bool = false) -> CVPixelBuffer {
     var b: CVPixelBuffer?
     let a = [kCVPixelBufferIOSurfacePropertiesKey as String: [String: Any](), kCVPixelBufferMetalCompatibilityKey as String: true] as [String: Any]
     CVPixelBufferCreate(nil, W, H, kCVPixelFormatType_32BGRA, a as CFDictionary, &b)
     CVPixelBufferLockBaseAddress(b!, [])
     let p = CVPixelBufferGetBaseAddress(b!)!.assumingMemoryBound(to: UInt8.self), row = CVPixelBufferGetBytesPerRow(b!)
     for y in 0..<H { for x in 0..<W {
-        let v = pixel(x, y, shift), q = p + y * row + x * 4
+        let v = shade(x, y, shift, light, other), q = p + y * row + x * 4
         q[0] = v; q[1] = v; q[2] = v; q[3] = 255
     } }
     CVPixelBufferUnlockBaseAddress(b!, [])
     return b!
+}
+
+func shade(_ x: Int, _ y: Int, _ shift: Int, _ light: Float, _ other: Bool) -> UInt8 {
+    let v = other ? 255 - pixel(W - 1 - x, H - 1 - y, 1100) : pixel(x, y, shift)
+    return light == 1 ? v : UInt8(Float(v) * light)
 }
 
 let source = try String(contentsOfFile: CommandLine.arguments[1], encoding: .utf8)
@@ -59,7 +65,7 @@ print("GPU:", pipeline.device.name)
 // Copied out by the GPU: reading a texture directly gives nothing on some Intel Macs
 let queue = pipeline.device.makeCommandQueue()!
 let copy = pipeline.device.makeBuffer(length: W * H * 4, options: .storageModeShared)!
-func quality(_ out: MTLTexture, _ shift: Int) -> (world: Double, hud: Double) {
+func read(_ out: MTLTexture) -> UnsafeMutablePointer<UInt8> {
     let cb = queue.makeCommandBuffer()!, blit = cb.makeBlitCommandEncoder()!
     blit.copy(from: out, sourceSlice: 0, sourceLevel: 0, sourceOrigin: MTLOrigin(x: 0, y: 0, z: 0),
               sourceSize: MTLSize(width: W, height: H, depth: 1),
@@ -67,10 +73,13 @@ func quality(_ out: MTLTexture, _ shift: Int) -> (world: Double, hud: Double) {
     blit.endEncoding()
     cb.commit()
     cb.waitUntilCompleted()
-    let d = copy.contents().assumingMemoryBound(to: UInt8.self)
+    return copy.contents().assumingMemoryBound(to: UInt8.self)
+}
+func quality(_ out: MTLTexture, _ shift: Int, light: Float = 1, other: Bool = false) -> (world: Double, hud: Double) {
+    let d = read(out)
     var e = [0.0, 0.0], n = [0.0, 0.0]
     for y in 0..<H { for x in 0..<W {
-        let k = isHud(x, y) ? 1 : 0, v = Double(d[(y * W + x) * 4]) - Double(pixel(x, y, shift))
+        let k = isHud(x, y) ? 1 : 0, v = Double(d[(y * W + x) * 4]) - Double(shade(x, y, shift, light, other))
         e[k] += v * v
         n[k] += 1
     } }
@@ -103,6 +112,61 @@ for (speed, step) in [(12, 3), (60, 3), (12, 1), (12, 2)] {
     print(String(format: "     speed %d size %d: world %.1f dB, fixed elements %.1f dB", speed, step, q.world, q.hud))
     check(q.world > 28 && q.hud > 28, "quality")
 }
+
+// The light goes up from picture to picture, like walking out of a cave
+pipeline.reset()
+pipeline.useStep(3)
+for i in 0...4 {
+    pipeline.submit(picture(i * 12, light: 0.5 + 0.08 * Float(i)), time: 200 + Double(i) / 60)
+    finish()
+}
+check(pipeline.drawMiddle(into: out), "picture drawn")
+let lit = quality(out, 42, light: 0.78)
+print(String(format: "     changing light: world %.1f dB", lit.world))
+check(lit.world > 30, "changing light")
+
+// A new scene: nothing in between, the picture is one of the two
+pipeline.submit(picture(0, other: true), time: 200 + 5.0 / 60)
+finish()
+check(pipeline.drawMiddle(into: out), "picture drawn")
+let cut = quality(out, 0, other: true)
+print(String(format: "     new scene: world %.1f dB", cut.world))
+check(cut.world > 40, "new scene is not mixed with the old one")
+
+// The Picture page
+func numbers() -> (sum: UInt64, detail: Double, mean: Double) {
+    let d = read(out)
+    var sum: UInt64 = 0, detail = 0.0, mean = 0.0
+    for y in 0..<H { for x in 1..<W {
+        let i = (y * W + x) * 4
+        sum = sum &* 31 &+ UInt64(d[i])
+        detail += abs(Double(d[i]) - Double(d[i - 4]))
+        mean += Double(d[i])
+    } }
+    return (sum, detail / Double(H * (W - 1)), mean / Double(H * (W - 1)))
+}
+func look(_ e: Enhancement) -> (sum: UInt64, detail: Double, mean: Double) {
+    pipeline.setLook(e)
+    check(pipeline.drawMiddle(into: out), "picture drawn")
+    return numbers()
+}
+pipeline.reset()
+pipeline.useStep(3)
+for i in 0...4 {
+    pipeline.submit(picture(i * 12, light: 0.6), time: 300 + Double(i) / 60)
+    finish()
+}
+let plain = look(Enhancement()), sharp = look(Enhancement.sharp), dark = look(Enhancement.dark), again = look(Enhancement())
+print(String(format: "     detail: plain %.2f, sharp %.2f; brightness: plain %.1f, dark scenes %.1f", plain.detail, sharp.detail, plain.mean, dark.mean))
+check(sharp.detail > plain.detail * 1.05 && abs(sharp.mean - plain.mean) < 2, "sharpening shows more detail at the same brightness")
+check(dark.mean > plain.mean + 5, "dark areas get lighter")
+check(again.sum == plain.sum, "enhancement off: the picture is unchanged")
+
+// Without frame generation the game's own picture is shown, from the first one on
+pipeline.reset(generate: false)
+pipeline.submit(picture(24), time: 400)
+finish()
+check(pipeline.hasPicture(), "first picture ready")
 
 // A 40 FPS game leaves 25 ms for each picture. Test machines without a real graphics card can need more.
 let typical = times.sorted()[times.count / 2]
@@ -196,6 +260,43 @@ if CommandLine.arguments.count > 4 {
     let left = try FileManager.default.contentsOfDirectory(atPath: app.deletingLastPathComponent().path)
     check(left == ["FrameDuplicate.app"], "nothing left behind: \(left)")
 }
+// Old versions: planted copies in a folder of their own
+let garden = FileManager.default.temporaryDirectory.appendingPathComponent("old-versions-\(UUID().uuidString)")
+func plant(_ name: String, _ id: String, _ version: String) throws -> URL {
+    let app = garden.appendingPathComponent(name), contents = app.appendingPathComponent("Contents")
+    try FileManager.default.createDirectory(at: contents, withIntermediateDirectories: true)
+    let info: NSDictionary = ["CFBundleIdentifier": id, "CFBundleShortVersionString": version, "CFBundlePackageType": "APPL"]
+    try info.write(to: contents.appendingPathComponent("Info.plist"))
+    return app
+}
+let ours = "app.frameduplicate.mac"
+let me = try plant("FrameDuplicate.app", ours, "4.36")
+_ = try plant("FrameDuplicate 2.app", ours, "4.35")
+_ = try plant("FrameDuplicate 3.app", ours, "99.0")
+_ = try plant("FrameDuplicate 4.app", ours, "4.36")
+_ = try plant("FrameBoost.app", "app.frameboost.mac", "4.34")
+_ = try plant("FrameDuplicate Notes.app", "com.example.notes", "1.0")
+try Data("no image".utf8).write(to: garden.appendingPathComponent("FrameDuplicate broken.dmg"))
+var expected = ["FrameBoost.app", "FrameDuplicate 2.app"]
+let dmg = URL(fileURLWithPath: "FrameDuplicate.dmg")
+if FileManager.default.fileExists(atPath: dmg.path), CommandLine.arguments.count > 4 {
+    try FileManager.default.copyItem(at: dmg, to: garden.appendingPathComponent("FrameDuplicate-Mac.dmg"))
+    let before = OldVersions.search([garden], own: me, current: "4.36").map { $0.url.lastPathComponent }.sorted()
+    check(before == expected, "a newer disk image is left alone: \(before)")
+    expected.append("FrameDuplicate-Mac.dmg")
+}
+let current = CommandLine.arguments.count > 4 ? CommandLine.arguments[4] : "4.36"
+// With the real version number the planted 4.36 counts as old too, but never the running copy
+let old = OldVersions.search([garden], own: me, current: current).filter { $0.url.lastPathComponent != "FrameDuplicate 4.app" }
+let names = old.map { $0.url.lastPathComponent }.sorted()
+check(names == expected.sorted(), "old versions found: \(names)")
+check(old.allSatisfy { $0.bytes > 0 }, "their sizes are known")
+let moved = OldVersions.trash(old)
+let left = OldVersions.search([garden], own: me, current: current).filter { $0.url.lastPathComponent != "FrameDuplicate 4.app" }
+check(moved == old.count && left.isEmpty, "moved to the Trash: \(moved)")
+check(FileManager.default.fileExists(atPath: me.path), "the running copy stays")
+try? FileManager.default.removeItem(at: garden)
+
 let oldSettings = UserDefaults(suiteName: "check.old")!, newSettings = UserDefaults(suiteName: "check.new")!
 newSettings.removePersistentDomain(forName: "check.new")
 oldSettings.set(4, forKey: "multiplier")

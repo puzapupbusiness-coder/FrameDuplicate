@@ -66,6 +66,7 @@ public:
     bool StartFromPanel(HWND target, std::wstring* whyNot);
     void StopFromPanel() { StopSession(nullptr); }
     void ApplyFromPanel();
+    void ApplyPicture(bool save);  // the picture page; save = false while a slider is being dragged
     void UpdateTrayTip();
     bool Bypassed() const { return session_ && bypassed_; }
     bool UsingAutoFallback() const { return session_ && fallbackAuto_; }

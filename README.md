@@ -1,6 +1,6 @@
 <p align="center"><img src="docs/icon.png" width="110" alt="FrameDuplicate icon"></p>
 <h1 align="center">FrameDuplicate</h1>
-<p align="center">Frame generation for any game or window, on Windows and Mac.</p>
+<p align="center">Frame generation for any game or window, on Windows, Mac and Android.</p>
 <p align="center">
   <a href="../../releases/latest"><img src="https://img.shields.io/github/v/release/puzapupbusiness-coder/frameduplicate?label=download" alt="Download"></a>
   <a href="../../actions/workflows/build.yml"><img src="https://github.com/puzapupbusiness-coder/frameduplicate/actions/workflows/build.yml/badge.svg" alt="Build"></a>
@@ -24,6 +24,7 @@ Get the newest version from **[Releases](../../releases/latest)**.
 |---|---|---|
 | Windows | `FrameDuplicate-Windows.zip` | Windows 10 (2004) or 11, 64-bit, any DirectX 11 graphics card |
 | Mac | `FrameDuplicate-Mac.dmg` | macOS 14 or newer, Apple silicon or Intel |
+| Android | `FrameDuplicate-Android.apk` | Android 14 or newer, a strong graphics chip, no root (first version) |
 
 The programs are not signed with a paid certificate, so both systems show a warning the first time.
 You can read all of the code here, or [build it yourself](#build-it-yourself).
@@ -40,6 +41,13 @@ You can read all of the code here, or [build it yourself](#build-it-yourself).
 2. Open it. If macOS blocks it: **System Settings → Privacy & Security → Open Anyway**.
 3. Allow **Screen Recording**, then quit and open FrameDuplicate again.
 4. Pick the window, pick a multiplier, press **Start**.
+
+### Android
+
+1. Open the APK on the phone and allow the installation.
+2. Follow the steps in the app. It needs the accessibility permission so that touches reach the game through its window.
+   If the switch is grey: **App info → ⋮ → Allow restricted settings**.
+3. Press **Start**, choose **A single app** and pick your game.
 
 ### Updates
 
@@ -61,6 +69,8 @@ To look for a new version, it asks GitHub when it starts. Nothing about you or y
 - **2x, 3x, 4x, 6x** or **Auto**. Auto shows one picture for every refresh of the display, at any game FPS.
 - **Fixed things stay fixed.** Crosshair, hotbar, map and text are recognised because they stay put while the world
   moves. They are not dragged along when you turn. Known games get their own settings.
+- **Picture page.** Sharpening, vibrance, contrast and brighter dark areas, with presets. Works without frame generation too.
+- **Old versions.** Finds older copies and offers to remove them.
 - **Calm timing.** After a hitch the picture catches up gently instead of jumping.
 - **Smart management.** In Auto it steps aside when the game is already as fast as the display. When the graphics card
   is busy, the analysis gets lighter.
@@ -116,6 +126,7 @@ GitHub builds both on every change, see [Actions](../../actions).
 |---|---|
 | [`windows/`](windows) | Windows app: C++20, Direct3D 11, Dear ImGui |
 | [`mac/`](mac) | Mac app: Swift, Metal, SwiftUI |
+| [`android/`](android) | Android app: Java, OpenGL ES 3.1 |
 | [`mac/Tests/`](mac/Tests) | automatic check of picture quality and timing on a real Mac |
 | [`bench/`](bench) | measures picture quality on test scenes |
 

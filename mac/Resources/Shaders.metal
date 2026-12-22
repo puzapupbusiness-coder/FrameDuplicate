@@ -8,7 +8,8 @@
 //   hudCS, pinCS   pixels that stay put while the picture moves (crosshair, HUD)
 //   selectCS,      one motion vector per small cell, chosen at the in-between moment, then cleaned up
 //   medianCS
-// For every display refresh: warpFS draws the picture for moment T (0 = A, 1 = B).
+// For every display refresh: warpFS draws the picture for moment T (0 = A, 1 = B),
+// and enhanceFS sharpens and colours it when the person asked for that.
 
 #include <metal_stdlib>
 using namespace metal;
@@ -540,6 +541,13 @@ static float maxDiff(float4 a, float4 b) {
     return max(d.x, max(d.y, d.z));
 }
 
+// Half an output pixel of room: when the analysis is smaller than the picture, the outermost row of a picture that
+// does not move is still inside
+static bool gone(float2 q, float2 inSize, float2 outSize) {
+    const float2 m = 0.49f * inSize / outSize;
+    return q.x < m.x || q.y < m.y || q.x > inSize.x - m.x || q.y > inSize.y - m.y;
+}
+
 fragment float4 warpFS(VOut in [[stage_in]],
                        texture2d<float, access::sample> A [[texture(0)]],
                        texture2d<float, access::sample> B [[texture(1)]],
@@ -556,7 +564,7 @@ fragment float4 warpFS(VOut in [[stage_in]],
     const float4 nearest = P.t < 0.5f ? a0 : b0;
     if (isCut(S)) return nearest;
 
-    const float2 u = p / P.scale;
+    const float2 u = p * (P.inSize / P.outSize);
     const bool same = maxDiff(a0, b0) <= 2.0f / 255.0f;
     const uint flags = pin.read(min(uint2(u), uint2(pin.get_width() - 1u, pin.get_height() - 1u)), 0).x;
     const bool fixedHere = (flags & 1u) != 0u || insideHud(pin, u);
@@ -565,12 +573,12 @@ fragment float4 warpFS(VOut in [[stage_in]],
     const uint2 cell = min(uint2(u / P.cell), uint2(vectors.get_width() - 1u, vectors.get_height() - 1u));
     const float4 q = vectors.read(cell, 0);
     const float2 pa = u - P.t * q.xy, pb = u + (1.0f - P.t) * q.xy;
-    const float4 cA = A.sample(smp, pa * P.scale * inv, level(0));
-    const float4 cB = B.sample(smp, pb * P.scale * inv, level(0));
+    const float4 cA = A.sample(smp, pa / P.inSize, level(0));
+    const float4 cB = B.sample(smp, pb / P.inSize, level(0));
 
     // A side that left the screen, or that shows a fixed element there, is not usable
-    const bool na = outside(pa, P.inSize) || pinned(pin, pa);
-    const bool nb = outside(pb, P.inSize) || pinned(pin, pb);
+    const bool na = gone(pa, P.inSize, P.outSize) || pinned(pin, pa);
+    const bool nb = gone(pb, P.inSize, P.outSize) || pinned(pin, pb);
     const float apart = maxDiff(cA, cB);
     if (fixedHere) {
         // between thin letters and in see-through slots the world still moves: let it, if both frames agree
@@ -595,4 +603,49 @@ fragment float4 warpFS(VOut in [[stage_in]],
     const float cost = q.z / (1.0f + 5.0f * tex);
     wB = mix(wB, P.t < 0.5f ? 0.0f : 1.0f, saturate((cost - 0.5f * P.singleCost) / P.singleCost));
     return mix(cA, cB, wB);
+}
+
+// ---------------------------------------------------------------- picture enhancement
+
+struct EnhanceParams {   // each 0..1, all 0 gives the picture back unchanged
+    float sharpness;
+    float vibrance;
+    float contrast;
+    float shadows;
+};
+
+static float3 pixelAt(texture2d<float, access::read> t, int2 p) {
+    const int2 m = int2(int(t.get_width()), int(t.get_height())) - 1;
+    return t.read(uint2(clamp(p, int2(0), m)), 0).rgb;
+}
+
+fragment float4 enhanceFS(VOut in [[stage_in]],
+                          texture2d<float, access::read> picture [[texture(0)]],
+                          constant EnhanceParams& P [[buffer(0)]]) {
+    const int2 p = int2(in.pos.xy);
+    const float3 weights = float3(0.2126f, 0.7152f, 0.0722f);
+    const float3 zero = float3(0.0f, 0.0f, 0.0f), one = float3(1.0f, 1.0f, 1.0f);
+    float3 c = pixelAt(picture, p);
+    const float alpha = picture.read(uint2(p), 0).w;     // round window corners stay see-through
+    if (P.sharpness > 0.0f) {
+        // Less where the picture already has strong edges, so that no halos appear (the idea behind AMD's CAS)
+        const float3 b = pixelAt(picture, p + int2(0, -1)), d = pixelAt(picture, p + int2(-1, 0));
+        const float3 f = pixelAt(picture, p + int2(1, 0)), h = pixelAt(picture, p + int2(0, 1));
+        const float3 lo = min(c, min(min(b, d), min(f, h))), hi = max(c, max(max(b, d), max(f, h)));
+        const float3 room = clamp(min(lo, one - hi) / max(hi, one / 255.0f), zero, one);
+        const float3 w = sqrt(room) * (-0.2f * P.sharpness);
+        c = clamp((c + w * (b + d + f + h)) / (one + 4.0f * w), zero, one);
+    }
+    if (P.shadows > 0.0f) {
+        const float y = dot(c, weights), y1 = max(y, 1.0f / 255.0f);
+        const float g = 1.0f - 0.45f * P.shadows * (1.0f - y) * (1.0f - y);
+        c = clamp(c * min(pow(y1, g) / y1, 4.0f), zero, one);
+    }
+    if (P.contrast > 0.0f) c = c + (c * c * (3.0f - 2.0f * c) - c) * (0.6f * P.contrast);
+    if (P.vibrance > 0.0f) {
+        const float l = dot(c, weights);
+        const float s = max(c.x, max(c.y, c.z)) - min(c.x, min(c.y, c.z));
+        c = clamp(l + (c - l) * (1.0f + 0.9f * P.vibrance * (1.0f - s)), zero, one);
+    }
+    return float4(min(c.x, alpha), min(c.y, alpha), min(c.z, alpha), alpha);
 }

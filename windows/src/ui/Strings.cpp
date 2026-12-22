@@ -279,10 +279,7 @@ const char* kText[S_COUNT][kLanguageCount] = {
     // S_TRAY_RUNNING
     {"Running: ", "Çalışıyor: ", "Läuft: ", "Activo: ", "Actif : ", "Ativo: ", "Attivo: ", "Działa: ", "Actief: ", "Работает: "},
     // S_OLD_TITLE
-    {"Older FrameBoost downloads found", "Eski FrameBoost dosyaları bulundu", "Ältere FrameBoost-Downloads gefunden",
-     "Se encontraron descargas antiguas de FrameBoost", "Anciens téléchargements de FrameBoost trouvés", "Downloads antigos do FrameBoost encontrados",
-     "Trovati vecchi download di FrameBoost", "Znaleziono stare pobrania FrameBoost", "Oude FrameBoost-downloads gevonden",
-     "Найдены старые загрузки FrameBoost"},
+    {"Older versions found", "Eski sürümler bulundu", "Ältere Versionen gefunden", "Se encontraron versiones antiguas", "Anciennes versions trouvées", "Versões antigas encontradas", "Trovate versioni precedenti", "Znaleziono starsze wersje", "Oudere versies gevonden", "Найдены старые версии"},
     // S_OLD_BODY
     {"%d item(s), %.0f MB: earlier versions you downloaded. They are not needed any more.",
      "%d öğe, %.0f MB: daha önce indirdiğin eski sürümler. Artık gerekli değiller.",
@@ -392,6 +389,40 @@ const char* kText[S_COUNT][kLanguageCount] = {
     {"Open website", "Siteyi aç", "Website öffnen", "Abrir la web", "Ouvrir le site", "Abrir o site", "Apri il sito", "Otwórz stronę", "Website openen", "Открыть сайт"},
     // S_UPD_DONE
     {"Updated to version %s.", "%s sürümüne güncellendi.", "Auf Version %s aktualisiert.", "Actualizado a la versión %s.", "Mis à jour vers la version %s.", "Atualizado para a versão %s.", "Aggiornato alla versione %s.", "Zaktualizowano do wersji %s.", "Bijgewerkt naar versie %s.", "Обновлено до версии %s."},
+    // S_TAB_GEN
+    {"Frame Generation", "Kare Üretimi", "Bilder erzeugen", "Generar fotogramas", "Images générées", "Gerar quadros", "Genera fotogrammi", "Generowanie klatek", "Frames maken", "Генерация кадров"},
+    // S_TAB_PIC
+    {"Picture", "Görüntü", "Bild", "Imagen", "Image", "Imagem", "Immagine", "Obraz", "Beeld", "Картинка"},
+    // S_PIC_TITLE
+    {"Picture Enhancement", "Görüntü İyileştirme", "Bildverbesserung", "Mejora de imagen", "Image améliorée", "Melhoria de imagem", "Migliora immagine", "Lepszy obraz", "Beeldverbetering", "Улучшение картинки"},
+    // S_PIC_SUBTITLE
+    {"Sharper and clearer, in every game.", "Her oyunda daha net ve canlı.", "Schärfer und klarer, in jedem Spiel.", "Más nítido y claro, en todos los juegos.", "Plus net et plus clair, dans tous les jeux.", "Mais nítido e claro, em todos os jogos.", "Più nitido e chiaro, in ogni gioco.", "Ostrzej i wyraźniej, w każdej grze.", "Scherper en helderder, in elke game.", "Чётче и ярче в любой игре."},
+    // S_PIC_STYLE
+    {"STYLE", "GÖRÜNÜM", "STIL", "ESTILO", "STYLE", "ESTILO", "STILE", "STYL", "STIJL", "СТИЛЬ"},
+    // S_PIC_ADJUST
+    {"FINE TUNING", "İNCE AYAR", "FEINEINSTELLUNG", "AJUSTE FINO", "RÉGLAGE FIN", "AJUSTE FINO", "REGOLAZIONE", "DOKŁADNE USTAWIENIA", "FIJNAFSTELLING", "ТОЧНАЯ НАСТРОЙКА"},
+    // S_OFF
+    {"Off", "Kapalı", "Aus", "Apagado", "Arrêt", "Desligado", "Spento", "Wył.", "Uit", "Выкл."},
+    // S_PRE_SHARP
+    {"Sharp", "Net", "Scharf", "Nítido", "Net", "Nítido", "Nitido", "Ostry", "Scherp", "Чётко"},
+    // S_PRE_VIVID
+    {"Vivid", "Canlı", "Lebendig", "Vivo", "Éclatant", "Vivo", "Vivace", "Żywy", "Levendig", "Ярко"},
+    // S_PRE_DARK
+    {"Dark scenes", "Karanlık sahne", "Dunkle Szenen", "Escenas oscuras", "Scènes sombres", "Cenas escuras", "Scene scure", "Ciemne sceny", "Donkere scènes", "Тёмные сцены"},
+    // S_PRE_CUSTOM
+    {"Custom", "Özel", "Eigene", "Personalizado", "Personnalisé", "Personalizado", "Personalizzato", "Własny", "Aangepast", "Своё"},
+    // S_SL_SHARP
+    {"Sharpening", "Netleştirme", "Schärfen", "Nitidez", "Netteté", "Nitidez", "Nitidezza", "Wyostrzanie", "Verscherpen", "Резкость"},
+    // S_SL_VIB
+    {"Vibrance", "Canlılık", "Farbkraft", "Intensidad", "Vibrance", "Vivacidade", "Vividezza", "Żywość kolorów", "Levendigheid", "Сочность"},
+    // S_SL_CON
+    {"Contrast", "Kontrast", "Kontrast", "Contraste", "Contraste", "Contraste", "Contrasto", "Kontrast", "Contrast", "Контраст"},
+    // S_SL_DARK
+    {"Brighten dark areas", "Karanlığı aydınlat", "Dunkles aufhellen", "Aclarar zonas oscuras", "Éclaircir les zones sombres", "Clarear áreas escuras", "Schiarisci le zone scure", "Rozjaśnij ciemne miejsca", "Donkere delen lichter", "Осветлить тёмное"},
+    // S_PIC_HINT
+    {"Works while the game runs: every change shows at once.", "Oyun çalışırken de olur: her değişiklik hemen görünür.", "Geht auch im laufenden Spiel: Jede Änderung ist sofort zu sehen.", "Funciona con el juego en marcha: cada cambio se ve al instante.", "Marche pendant le jeu : chaque changement se voit aussitôt.", "Funciona com o jogo aberto: cada mudança aparece na hora.", "Funziona anche durante il gioco: ogni modifica si vede subito.", "Działa podczas gry: każdą zmianę widać od razu.", "Werkt terwijl de game draait: elke wijziging is meteen te zien.", "Работает прямо во время игры: изменения видны сразу."},
+    // S_HINT_OFF
+    {"No extra frames. Only the picture settings are applied.", "Ek kare üretilmez. Yalnızca görüntü ayarları uygulanır.", "Keine zusätzlichen Bilder. Nur die Bildeinstellungen wirken.", "Sin fotogramas extra. Solo se aplican los ajustes de imagen.", "Aucune image en plus. Seuls les réglages d'image s'appliquent.", "Sem quadros extras. Só os ajustes de imagem são aplicados.", "Nessun fotogramma in più. Si applicano solo le impostazioni immagine.", "Bez dodatkowych klatek. Działają tylko ustawienia obrazu.", "Geen extra frames. Alleen de beeldinstellingen werken.", "Без дополнительных кадров. Работают только настройки картинки."},
 };
 }  // namespace
 

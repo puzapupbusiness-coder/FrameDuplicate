@@ -4,6 +4,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include <algorithm>
 #include <cstring>
 #include <fstream>
 
@@ -56,6 +57,8 @@ bool Settings::Load(const std::filesystem::path& file) {
         vrr = j.value("vrr", vrr);
         lowLatency = j.value("lowLatency", lowLatency);
         halfRate = j.value("halfRate", halfRate);
+        auto percent = [&](const char* key) { return std::clamp(j.value(key, 0), 0, 100); };
+        picture = {percent("sharpness"), percent("vibrance"), percent("contrast"), percent("shadows")};
         performanceGuard = j.value("performanceGuard", performanceGuard);
         forceRun = j.value("forceRun", forceRun);
         forceHighOnly = j.value("forceHighOnly", forceHighOnly);
@@ -95,6 +98,10 @@ bool Settings::Save(const std::filesystem::path& file) const {
     j["vrr"] = vrr;
     j["lowLatency"] = lowLatency;
     j["halfRate"] = halfRate;
+    j["sharpness"] = picture.sharpness;
+    j["vibrance"] = picture.vibrance;
+    j["contrast"] = picture.contrast;
+    j["shadows"] = picture.shadows;
     j["performanceGuard"] = performanceGuard;
     j["forceRun"] = forceRun;
     if (forceHighOnly) j["forceHighOnly"] = true;

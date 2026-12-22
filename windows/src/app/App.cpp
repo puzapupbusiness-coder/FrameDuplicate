@@ -434,6 +434,7 @@ bool App::StartSession(HWND hwnd) {
     cfg.vrr = settings_.vrr;
     cfg.lowLatency = settings_.lowLatency;
     cfg.halfRate = settings_.halfRate;
+    cfg.picture = settings_.picture;
     cfg.autoDepth = cmd_.autoDepth;
     cfg.modeHotkey = modeHotkey_;
     cfg.diagDump = cmd_.diagDump;
@@ -765,7 +766,8 @@ void App::UpdateBypass() {
     // If the game already runs near the refresh rate, generated frames can't help and the overlay only adds
     // latency: hide it (the game is seen directly) and keep measuring.
     bool want = bypassed_;
-    if (!settings_.smartBypass || selfTest_ || user != kGenAuto) {  // smart mode: Auto only
+    const bool stay = !settings_.smartBypass || settings_.picture.On();  // the picture page needs the overlay
+    if (stay || selfTest_ || user != kGenAuto) {  // smart mode: Auto only
         want = false;
     } else if (mode == kGenOff) {
         want = true;
@@ -776,7 +778,7 @@ void App::UpdateBypass() {
     }
     if (want == bypassed_) {
         bypassVotes_ = 0;
-    } else if (++bypassVotes_ >= (mode == kGenOff || !settings_.smartBypass ? 1 : 8)) {  // ~2 s at 4 checks/s
+    } else if (++bypassVotes_ >= (mode == kGenOff || stay ? 1 : 8)) {  // ~2 s at 4 checks/s
         bypassed_ = want;
         bypassVotes_ = 0;
         Log::Info("Smart bypass {} (game {:.0f} FPS, monitor {:.0f} Hz)", bypassed_ ? "on" : "off", s.captureFps, hz);
@@ -796,6 +798,13 @@ void App::ToggleTestScene() {
         testScene_.Start(30.0, 1280, 720, 0);
 }
 
+void App::ApplyPicture(bool save) {
+    if (save) SaveSettings();
+    if (!session_) return;
+    session_->SetPicture(settings_.picture);
+    if (bypassed_ && settings_.picture.On()) UpdateBypass();  // show the change now, not at the next check
+}
+
 void App::ApplyFromPanel() {
     SaveSettings();
     if (!session_) return;
@@ -804,6 +813,7 @@ void App::ApplyFromPanel() {
     UpdateBypass();
     session_->SetLowLatency(settings_.lowLatency);
     session_->SetHalfRate(settings_.halfRate);
+    session_->SetPicture(settings_.picture);
     session_->SetShowStats(settings_.showStats);
     session_->SetVrr(settings_.vrr);
     session_->SetForceRun(settings_.forceRun);

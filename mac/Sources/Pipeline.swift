@@ -28,6 +28,32 @@ struct WarpParams {
     var cameraScale: Float = 8
 }
 
+// Same memory layout as EnhanceParams in Shaders.metal, each 0...1
+struct EnhanceParams {
+    var sharpness: Float = 0
+    var vibrance: Float = 0
+    var contrast: Float = 0
+    var shadows: Float = 0
+}
+
+/// The Picture page, each value 0...100
+struct Enhancement: Equatable, Sendable {
+    var sharpness = 0
+    var vibrance = 0
+    var contrast = 0
+    var shadows = 0
+
+    static let sharp = Enhancement(sharpness: 60, vibrance: 0, contrast: 0, shadows: 0)
+    static let vivid = Enhancement(sharpness: 40, vibrance: 45, contrast: 20, shadows: 0)
+    static let dark = Enhancement(sharpness: 30, vibrance: 0, contrast: 0, shadows: 60)
+
+    var active: Bool { sharpness > 0 || vibrance > 0 || contrast > 0 || shadows > 0 }
+    var params: EnhanceParams {
+        func part(_ v: Int) -> Float { Float(min(max(v, 0), 100)) / 100 }
+        return EnhanceParams(sharpness: part(sharpness), vibrance: part(vibrance), contrast: part(contrast), shadows: part(shadows))
+    }
+}
+
 struct PipelineError: Error { let text: String }
 
 /// Reuses textures and buffers. Making new ones in the middle of a game costs time and causes hitches.
@@ -60,7 +86,8 @@ final class Pool {
         lock.unlock()
         if let t = found { return t }
         let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: format, width: max(w, 1), height: max(h, 1), mipmapped: false)
-        d.usage = format == .bgra8Unorm ? [.shaderRead] : [.shaderRead, .shaderWrite]
+        // bgra8: game pictures, rgba8: the finished picture on its way to the enhancement pass
+        d.usage = format == .bgra8Unorm ? [.shaderRead] : (format == .rgba8Unorm ? [.shaderRead, .renderTarget] : [.shaderRead, .shaderWrite])
         d.storageMode = .private
         return device.makeTexture(descriptor: d)
     }
@@ -209,6 +236,8 @@ final class Pipeline {
     private let cache: CVMetalTextureCache
     private var kernels: [String: MTLComputePipelineState] = [:]
     private let warp: MTLRenderPipelineState
+    private let warpBetween: MTLRenderPipelineState     // the same into an rgba8 texture
+    private let enhance: MTLRenderPipelineState
     private let pool: Pool
     private let dummy: MTLTexture
     private let dummyPin: MTLTexture
@@ -217,6 +246,8 @@ final class Pipeline {
 
     private let lock = NSLock()
     private var profile = GameProfile()
+    private var look = Enhancement()
+    private var generating = true        // false: only the enhancement, each game picture is shown once
     private var sizes: Sizes?
     private var step = 3                 // index into `heights`
     private var score: MTLTexture?       // what we know about fixed screen elements
@@ -261,6 +292,11 @@ final class Pipeline {
         d.fragmentFunction = library.makeFunction(name: "warpFS")
         d.colorAttachments[0].pixelFormat = pixelFormat
         warp = try device.makeRenderPipelineState(descriptor: d)
+        d.colorAttachments[0].pixelFormat = .rgba8Unorm
+        warpBetween = try device.makeRenderPipelineState(descriptor: d)
+        d.fragmentFunction = library.makeFunction(name: "enhanceFS")
+        d.colorAttachments[0].pixelFormat = pixelFormat
+        enhance = try device.makeRenderPipelineState(descriptor: d)
 
         guard let dummy = pool.texture(.rgba16Float, 1, 1), let dummyPin = pool.texture(.r8Uint, 1, 1) else {
             throw PipelineError(text: "Not enough graphics memory.")
@@ -310,11 +346,21 @@ final class Pipeline {
         shown = (0, -1)
     }
 
-    func reset(profile: GameProfile = GameProfile()) {
+    /// The Picture page. The next refresh shows it, also when the game stands still.
+    func setLook(_ new: Enhancement) {
+        lock.lock()
+        defer { lock.unlock() }
+        guard new != look else { return }
+        look = new
+        shown = (0, -1)
+    }
+
+    func reset(profile: GameProfile = GameProfile(), generate: Bool = true) {
         lock.lock()
         defer { lock.unlock() }
         resetHistory()
         self.profile = profile
+        generating = generate
         step = Pipeline.heights.count - 1
         interval = 1.0 / 60.0
         gpuCost = 0
@@ -353,10 +399,13 @@ final class Pipeline {
             blit.endEncoding()
         }
         let frame = Frame(texture: texture, time: time, pyramid: pyramid, pool: pool, epoch: pool.current)
-        fillPyramid(cb, s, texture, pyramid)
+        if generating { fillPyramid(cb, s, texture, pyramid) }
 
         var pair: Pair?
-        if let a = lastFrame, a.time < time {
+        if !generating || lastFrame == nil {
+            // Shown as it is: nothing to calculate
+            pair = makePair(s, a: frame, b: frame, lumaA: pyramid[0], hold: true)
+        } else if let a = lastFrame, a.time < time {
             let dt = time - a.time
             // After a change of the analysis size the older picture has the wrong pyramid: make it again
             var older: Frame? = a
@@ -534,10 +583,21 @@ final class Pipeline {
     // MARK: drawing (display refresh)
 
     /// Which picture belongs to the refresh at `target`. nil when there is nothing new to show.
-    private func choose(target: Double, refresh: Double, multiplier: Int) -> (pair: Pair, W: WarpParams)? {
+    private func choose(target: Double, refresh: Double, multiplier: Int, skip: Bool) -> (pair: Pair, W: WarpParams, look: Enhancement)? {
         lock.lock()
         defer { lock.unlock() }
         guard let newest = pairs.last else { return nil }
+        if !generating {
+            if inFlight >= 2 || shown.id == newest.id { return nil }
+            pairs = [newest]
+            inFlight += 1
+            shown = (newest.id, 1)
+            var W = params(newest.sizes)
+            W.t = 1
+            return (newest, W, look)
+        }
+        // Half rate: every second refresh. Not when the game itself is faster than that.
+        if skip && multiplier == 0 && interval > 2 * refresh { return nil }
         let c = pacer.advance(target: target, refresh: refresh, newest: newest.b.time)
         while pairs.count > 1, pairs[0].b.time <= c { pairs.removeFirst() }
 
@@ -557,7 +617,7 @@ final class Pipeline {
         shown = (pair.id, t)
         var W = params(pair.sizes)
         W.t = t
-        return (pair, W)
+        return (pair, W, look)
     }
 
     private func drawn(_ ok: Bool) {
@@ -567,7 +627,28 @@ final class Pipeline {
         lock.unlock()
     }
 
-    private func encode(_ cb: MTLCommandBuffer, _ pair: Pair, _ params: WarpParams, into out: MTLTexture) -> Bool {
+    private func encode(_ cb: MTLCommandBuffer, _ pair: Pair, _ params: WarpParams, _ look: Enhancement, into out: MTLTexture) -> Bool {
+        guard look.active else { return encodeWarp(cb, pair, params, into: out, state: warp) }
+        let pool = self.pool, epoch = pool.current
+        guard let between = pool.texture(.rgba8Unorm, out.width, out.height),
+              encodeWarp(cb, pair, params, into: between, state: warpBetween) else { return false }
+        let pass = MTLRenderPassDescriptor()
+        pass.colorAttachments[0].texture = out
+        pass.colorAttachments[0].loadAction = .dontCare
+        pass.colorAttachments[0].storeAction = .store
+        guard let e = cb.makeRenderCommandEncoder(descriptor: pass) else { return false }
+        var E = look.params
+        e.setRenderPipelineState(enhance)
+        e.setFragmentTexture(between, index: 0)
+        e.setFragmentBytes(&E, length: MemoryLayout<EnhanceParams>.stride, index: 0)
+        e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+        e.endEncoding()
+        cb.addCompletedHandler { _ in pool.give([between], epoch) }
+        return true
+    }
+
+    private func encodeWarp(_ cb: MTLCommandBuffer, _ pair: Pair, _ params: WarpParams, into out: MTLTexture,
+                            state: MTLRenderPipelineState) -> Bool {
         var W = params
         let pass = MTLRenderPassDescriptor()
         pass.colorAttachments[0].texture = out
@@ -576,7 +657,7 @@ final class Pipeline {
         guard let e = cb.makeRenderCommandEncoder(descriptor: pass) else { return false }
         W.outSize = SIMD2(Float(out.width), Float(out.height))
         W.scale = W.outSize.y / W.inSize.y
-        e.setRenderPipelineState(warp)
+        e.setRenderPipelineState(state)
         let textures = [pair.a.texture, pair.b.texture, pair.vectors, pair.pin, pair.lumaA]
         for (i, x) in textures.enumerated() { e.setFragmentTexture(x, index: i) }
         e.setFragmentBytes(&W, length: MemoryLayout<WarpParams>.stride, index: 0)
@@ -591,23 +672,24 @@ final class Pipeline {
         lock.lock()
         let newest = pairs.last
         var W = newest.map { params($0.sizes) } ?? WarpParams()
+        let look = self.look
         lock.unlock()
         W.t = 0.5
-        guard let pair = newest, let cb = queue.makeCommandBuffer(), encode(cb, pair, W, into: out) else { return false }
+        guard let pair = newest, let cb = queue.makeCommandBuffer(), encode(cb, pair, W, look, into: out) else { return false }
         cb.commit()
         cb.waitUntilCompleted()
         return cb.status == .completed
     }
 
-    /// `multiplier` 0 = one picture per refresh (Auto). Returns false when there is nothing new to show.
+    /// `multiplier` 0 = one picture per refresh (Auto). `skip`: this refresh is left out at half rate. Returns false when there is nothing new to show.
     @discardableResult
-    func render(to layer: CAMetalLayer, target: Double, refresh: Double, multiplier: Int) -> Bool {
-        guard let (pair, params) = choose(target: target, refresh: refresh, multiplier: multiplier) else { return false }
+    func render(to layer: CAMetalLayer, target: Double, refresh: Double, multiplier: Int, skip: Bool = false) -> Bool {
+        guard let (pair, params, look) = choose(target: target, refresh: refresh, multiplier: multiplier, skip: skip) else { return false }
         guard let drawable = layer.nextDrawable(), let cb = queue.makeCommandBuffer() else {
             drawn(false)
             return false
         }
-        guard encode(cb, pair, params, into: drawable.texture) else {
+        guard encode(cb, pair, params, look, into: drawable.texture) else {
             drawn(false)
             return false
         }

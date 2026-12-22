@@ -23,6 +23,7 @@ final class Renderer: NSObject {
     private var on = false
     private var ended = false
     private var count = 0
+    private var half = false
 
     init(pipeline: Pipeline, layer: CAMetalLayer, multiplier: Int, link make: (Renderer) -> CADisplayLink) {
         self.pipeline = pipeline
@@ -54,6 +55,13 @@ final class Renderer: NSObject {
         lock.unlock()
     }
 
+    /// Auto only: draw at every second refresh
+    func setHalfRate(_ yes: Bool) {
+        lock.lock()
+        half = yes
+        lock.unlock()
+    }
+
     /// Display refreshes since the start
     var refreshes: Int {
         lock.lock()
@@ -74,10 +82,11 @@ final class Renderer: NSObject {
         lock.lock()
         count += 1
         let draw = on
+        let skip = half && count % 2 == 1
         lock.unlock()
         guard draw else { return }
         autoreleasepool {
-            _ = pipeline.render(to: layer, target: l.targetTimestamp, refresh: max(l.duration, 1.0 / 240.0), multiplier: multiplier)
+            _ = pipeline.render(to: layer, target: l.targetTimestamp, refresh: max(l.duration, 1.0 / 240.0), multiplier: multiplier, skip: skip)
         }
     }
 }
@@ -129,6 +138,8 @@ final class Engine: NSObject {
     private let watcher = DispatchQueue(label: "frameduplicate.watch", qos: .userInitiated)
 
     var showStats = true
+    var look = Enhancement() { didSet { pipeline.setLook(look) } }
+    var halfRate = false { didSet { renderer?.setHalfRate(halfRate) } }
     var onStats: ((PipelineStats, Bool) -> Void)?
     var onStop: ((String?) -> Void)?
 
@@ -185,7 +196,7 @@ final class Engine: NSObject {
         asking = false
         session += 1
         ticks = 0
-        pipeline.reset(profile: GameProfile.pick(app: game.appName, title: game.title))
+        pipeline.reset(profile: GameProfile.pick(app: game.appName, title: game.title), generate: multiplier != 1)
         place(now.bounds)
 
         let cap = Capture(pipeline: pipeline) { [weak self] reason in
@@ -206,6 +217,7 @@ final class Engine: NSObject {
         renderer = Renderer(pipeline: pipeline, layer: view.metal, multiplier: multiplier) { r in
             view.displayLink(target: r, selector: #selector(Renderer.tick(_:)))
         }
+        renderer?.setHalfRate(halfRate)
         let t = Timer(timeInterval: 0.1, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.follow() }
         }
@@ -271,7 +283,8 @@ final class Engine: NSObject {
         if ticks % 5 == 0 {
             let s = pipeline.stats()
             let screen = Double(window.screen?.maximumFramesPerSecond ?? 60)
-            aside.update(auto: multiplier == 0, gameFPS: s.gameFPS, displayFPS: screen, now: CACurrentMediaTime())
+            // With an enhancement on, stepping aside would switch it off and on
+            aside.update(auto: multiplier == 0 && !look.active, gameFPS: s.gameFPS, displayFPS: screen, now: CACurrentMediaTime())
             let shown = window.isVisible ? s.outputFPS : s.gameFPS
             view.setLabel(showStats ? "\(Int(s.gameFPS.rounded())) → \(Int(shown.rounded())) FPS" : nil)
             var r = s
@@ -279,7 +292,8 @@ final class Engine: NSObject {
             onStats?(r, aside.active)
         }
         let front = NSWorkspace.shared.frontmostApplication?.processIdentifier == game.pid
-        let usable = front && now.onScreen && !aside.active && pipeline.hasPicture()
+        let useful = multiplier != 1 || look.active      // otherwise we would only copy the game
+        let usable = useful && front && now.onScreen && !aside.active && pipeline.hasPicture()
         // One slow moment must not make the overlay flicker: after a real stall it stays away for a second
         if pipeline.isStalled() { hiddenTicks = 10 } else if hiddenTicks > 0 { hiddenTicks -= 1 }
         let visible = usable && hiddenTicks == 0

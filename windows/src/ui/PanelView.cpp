@@ -272,12 +272,78 @@ bool Segmented(const char* id, ImVec2 a, float w, int* value, const char* const*
         }
         ImGui::EndDisabled();
         ImGui::PopID();
-        const ImVec2 ts = TextSize(F->semibold, 14, labels[i]);
+        float fs = 14;  // long words in some languages: smaller letters instead of running over the edge
+        while (fs > 9 && TextSize(F->semibold, fs, labels[i]).x > cw - 8 * S) fs -= 0.5f;
+        const ImVec2 ts = TextSize(F->semibold, fs, labels[i]);
         const float on = std::clamp(1.f - std::fabs(x - i), 0.f, 1.f);
-        Text(dl, F->semibold, 14, ImVec2(ca.x + (cw - ts.x) * 0.5f, a.y + (h - ts.y) * 0.5f),
+        Text(dl, F->semibold, fs, ImVec2(ca.x + (cw - ts.x) * 0.5f, a.y + (h - ts.y) * 0.5f),
              White((enabled ? 0.55f : 0.3f) + (enabled ? 0.45f : 0.2f) * on), labels[i]);
     }
     return changed;
+}
+
+// Slider 0..100 with a gradient fill. Returns true while the value changes; *done when the knob is let go.
+bool Slider(const char* id, ImVec2 a, float w, int* value, bool* done) {
+    const float h = 24 * S, kr = 9 * S, cy = a.y + h * 0.5f;
+    ImGui::SetCursorScreenPos(a);
+    ImGui::InvisibleButton(id, ImVec2(w, h));
+    bool changed = false;
+    if (ImGui::IsItemActive()) {
+        const float t = std::clamp((ImGui::GetIO().MousePos.x - a.x - kr) / (w - 2 * kr), 0.f, 1.f);
+        const int v = int(std::lround(t * 100));
+        changed = v != *value;
+        *value = v;
+    }
+    if (ImGui::IsItemDeactivated()) *done = true;
+    const float hov = Anim(ImGui::GetID(id), ImGui::IsItemHovered() || ImGui::IsItemActive() ? 1.f : 0.f, 18.f);
+    const float x = a.x + kr + (w - 2 * kr) * *value / 100.f, th = 3 * S;
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    dl->AddRectFilled(ImVec2(a.x, cy - th), ImVec2(a.x + w, cy + th), White(0.13f), th);
+    if (*value > 0) {
+        const int v0 = dl->VtxBuffer.Size;
+        dl->AddRectFilled(ImVec2(a.x, cy - th), ImVec2(x, cy + th), IM_COL32_WHITE, th);
+        ShadeX(dl, v0, a.x, a.x + w, kIndigo, kTeal);
+    }
+    dl->AddCircleFilled(ImVec2(x, cy + 1.5f * S), kr + 0.5f * S, Rgba(0, 0, 0, 0.22f), 32);
+    dl->AddCircleFilled(ImVec2(x, cy), kr + 1 * S * hov, IM_COL32_WHITE, 32);
+    return changed;
+}
+
+// The picture page's styles
+struct Preset { Str name; PictureSettings v; };
+const Preset kPresets[] = {
+    {S_OFF, {}},
+    {S_PRE_SHARP, {60, 0, 0, 0}},
+    {S_PRE_VIVID, {40, 45, 20, 0}},
+    {S_PRE_DARK, {30, 0, 0, 60}},
+};
+
+// Small drawing for each style: an empty ring, an edged diamond, three colours, a moon
+void PresetIcon(ImDrawList* dl, int i, ImVec2 c, float r) {
+    if (i == 0) {
+        dl->AddCircle(c, r * 0.8f, White(0.6f), 32, 1.8f * S);
+        dl->AddLine(ImVec2(c.x - r * 0.56f, c.y + r * 0.56f), ImVec2(c.x + r * 0.56f, c.y - r * 0.56f), White(0.6f), 1.8f * S);
+    } else if (i == 1) {
+        const int v0 = dl->VtxBuffer.Size;
+        dl->AddQuadFilled(ImVec2(c.x, c.y - r), ImVec2(c.x + r, c.y), ImVec2(c.x, c.y + r), ImVec2(c.x - r, c.y), IM_COL32_WHITE);
+        ShadeY(dl, v0, c.y - r, c.y + r, ImVec4(0.75f, 0.92f, 1, 1), kBlue);
+        dl->AddLine(ImVec2(c.x, c.y - r), ImVec2(c.x, c.y + r), White(0.8f), 1.2f * S);
+    } else if (i == 2) {
+        dl->AddCircleFilled(ImVec2(c.x, c.y - r * 0.38f), r * 0.6f, C(kRed, 0.85f), 32);
+        dl->AddCircleFilled(ImVec2(c.x - r * 0.4f, c.y + r * 0.32f), r * 0.6f, C(kGreen, 0.75f), 32);
+        dl->AddCircleFilled(ImVec2(c.x + r * 0.4f, c.y + r * 0.32f), r * 0.6f, C(kBlue, 0.75f), 32);
+    } else {
+        // crescent: the outer circle's arc there, a smaller circle's arc back
+        ImVec2 p[40];
+        const float R = r * 0.95f, a0 = 0.75f, d = 0.32f * R;
+        const float ex = R * std::cos(a0), ey = R * std::sin(a0), ri = std::hypot(ex - d, ey), b0 = std::atan2(ey, ex - d);
+        for (int k = 0; k < 20; k++) {
+            const float t = k / 19.f, ti = (k + 1) / 21.f, oa = a0 + (6.2831853f - 2 * a0) * t, ia = 6.2831853f - b0 - (6.2831853f - 2 * b0) * ti;
+            p[k] = ImVec2(c.x + R * std::cos(oa), c.y + R * std::sin(oa));
+            p[20 + k] = ImVec2(c.x + d + ri * std::cos(ia), c.y + ri * std::sin(ia));
+        }
+        dl->AddConcavePolyFilled(p, 40, C(kOrange));
+    }
 }
 
 void SectionLabel(ImDrawList* dl, ImVec2 p, const char* t, const char* right = nullptr, float rightEdge = 0) {
@@ -424,19 +490,45 @@ void DrawPanel(ViewModel& vm, ViewActions& act, const ViewFonts& fonts, float sc
     float y = o.y + 52 * S;
     const float x0 = o.x + M, x1 = o.x + W - M, cw = x1 - x0;
 
+    // ---- the two pages (the advanced settings need the room)
+    const bool advancedPage = vm.advancedOpen && vm.page == 0;
+    if (!advancedPage) {
+        const char* const tabs[] = {T(S_TAB_GEN), T(S_TAB_PIC)};
+        static const int pages[] = {0, 1};
+        Segmented("##page", ImVec2(x0, y), cw, &vm.page, tabs, pages, 2, true);
+        y += 36 * S + 14 * S;
+    }
+
     // ---- hero
-    Text(dl, F->bold, 26, ImVec2(x0, y), White(1), T(S_TITLE));
+    const bool picturePage = vm.page == 1;
+    Text(dl, F->bold, 26, ImVec2(x0, y), White(1), T(picturePage ? S_PIC_TITLE : S_TITLE));
     {
         const char* st = vm.running ? (vm.bypass ? T(S_STANDBY) : T(S_RUNNING)) : T(S_READY);
         const ImVec4 col = vm.running ? (vm.bypass ? kOrange : kGreen) : ImVec4(0.75f, 0.78f, 0.85f, 1);
         Chip(dl, ImVec2(x1, y + 6 * S), st, col);
     }
     y += 36 * S;
-    y += TextWrapped(dl, F->regular, 13.5f, ImVec2(x0, y), cw, White(0.55f),
-                     T(S_SUBTITLE)) + 18 * S;
+    if (advancedPage) y += 6 * S;
+    else y += TextWrapped(dl, F->regular, 13.5f, ImVec2(x0, y), cw, White(0.55f),
+                     T(picturePage ? S_PIC_SUBTITLE : S_SUBTITLE)) + 18 * S;
+
+    // primary action, on both pages
+    auto StartStop = [&] {
+        if (vm.running) {
+            if (Capsule("##stop", T(S_STOP), ImVec2(x0, y), ImVec2(cw, 48 * S), 2)) act.stop = true;
+        } else {
+            const bool can = vm.selected >= 0;
+            if (Capsule("##start", can ? T(S_START) : T(S_PICK_FIRST), ImVec2(x0, y), ImVec2(cw, 48 * S), 1, can)) act.start = true;
+        }
+        y += 48 * S + 12 * S;
+        if (!vm.message.empty()) {
+            y += TextWrapped(dl, F->regular, 12.5f, ImVec2(x0 + 4 * S, y), cw - 8 * S,
+                             vm.messageError ? C(kRed, 0.95f) : White(0.5f), vm.message.c_str()) + 10 * S;
+        }
+    };
 
     // ---- newer version on GitHub (not while a game is running)
-    const bool updateCard = !vm.running && (vm.update == ViewModel::kAvailable || vm.update == ViewModel::kLoading || vm.update == ViewModel::kFailed);
+    const bool updateCard = !picturePage && !vm.running && (vm.update == ViewModel::kAvailable || vm.update == ViewModel::kLoading || vm.update == ViewModel::kFailed);
     if (updateCard) {
         const float top = y, pad = 14 * S;
         const bool failed = vm.update == ViewModel::kFailed, loading = vm.update == ViewModel::kLoading;
@@ -457,7 +549,7 @@ void DrawPanel(ViewModel& vm, ViewActions& act, const ViewFonts& fonts, float sc
     }
 
     // ---- FrameBoost 1.x leftovers
-    if (!vm.legacyNames.empty() || !vm.legacyMsg.empty()) {
+    if (!picturePage && (!vm.legacyNames.empty() || !vm.legacyMsg.empty())) {
         const float top = y;
         const float pad = 14 * S;
         std::string body;
@@ -486,7 +578,7 @@ void DrawPanel(ViewModel& vm, ViewActions& act, const ViewFonts& fonts, float sc
     }
 
     // ---- older FrameBoost downloads
-    if (vm.oldCount > 0 && !updateCard) {
+    if (!picturePage && vm.oldCount > 0 && !updateCard) {
         const float top = y, pad = 14 * S;
         char body[300];
         snprintf(body, sizeof body, T(S_OLD_BODY), vm.oldCount, vm.oldMB);
@@ -500,6 +592,64 @@ void DrawPanel(ViewModel& vm, ViewActions& act, const ViewFonts& fonts, float sc
         y = top + hgt + 16 * S;
     }
 
+    if (vm.page == 1) {
+        // ================= picture page
+        int current = -1;
+        for (int i = 0; i < 4; i++)
+            if (vm.picture == kPresets[i].v) current = i;
+        SectionLabel(dl, ImVec2(x0 + 4 * S, y), T(S_PIC_STYLE), T(current < 0 ? S_PRE_CUSTOM : kPresets[current].name), x1 - 4 * S);
+        y += 20 * S;
+        const float gap = 10 * S, pw = (cw - gap) * 0.5f, ph = (H < 770 * S ? 70 : 84) * S;
+        for (int i = 0; i < 4; i++) {
+            const ImVec2 a(x0 + (i % 2) * (pw + gap), y + (i / 2) * (ph + gap)), b(a.x + pw, a.y + ph);
+            ImGui::PushID(i);
+            ImGui::SetCursorScreenPos(a);
+            if (ImGui::InvisibleButton("##preset", ImVec2(pw, ph))) {
+                vm.picture = kPresets[i].v;
+                act.pictureChanged = act.pictureDone = true;
+            }
+            const float hv = Anim(ImGui::GetID("hv"), ImGui::IsItemHovered() ? 1.f : 0.f, 18.f);
+            const float on = Anim(ImGui::GetID("on"), i == current ? 1.f : 0.f, 16.f);
+            ImGui::PopID();
+            Glass(dl, a, b, 18 * S, 0.07f + 0.04f * hv);
+            if (on > 0.01f) {
+                int v0 = dl->VtxBuffer.Size;
+                dl->AddRectFilled(a, b, IM_COL32_WHITE, 18 * S);
+                ShadeX(dl, v0, a.x, b.x, ImVec4(kBlue.x, kBlue.y, kBlue.z, 0.42f * on), ImVec4(kIndigo.x, kIndigo.y, kIndigo.z, 0.30f * on));
+                dl->AddRect(a, b, White(0.55f * on), 18 * S, 0, 1.6f * S);
+            }
+            PresetIcon(dl, i, ImVec2(a.x + 27 * S, a.y + 27 * S), 12 * S);
+            TextFit(dl, F->semibold, 15, ImVec2(a.x + 15 * S, b.y - 29 * S), pw - 26 * S, White(0.75f + 0.25f * on), T(kPresets[i].name));
+        }
+        y += 2 * ph + gap + 20 * S;
+
+        SectionLabel(dl, ImVec2(x0 + 4 * S, y), T(S_PIC_ADJUST));
+        y += 20 * S;
+        struct { Str name; int* v; } sliders[] = {{S_SL_SHARP, &vm.picture.sharpness},
+                                                  {S_SL_VIB, &vm.picture.vibrance},
+                                                  {S_SL_CON, &vm.picture.contrast},
+                                                  {S_SL_DARK, &vm.picture.shadows}};
+        const float pad = 16 * S, rh = 53 * S;
+        Glass(dl, ImVec2(x0, y), ImVec2(x1, y + 4 * rh + 14 * S), 20 * S, 0.07f);
+        y += 11 * S;
+        for (int i = 0; i < 4; i++) {
+            char num[8], id[16];
+            snprintf(num, sizeof num, "%d", *sliders[i].v);
+            snprintf(id, sizeof id, "##pic%d", i);
+            const float nw = TextSize(F->semibold, 14, num).x;
+            TextFit(dl, F->medium, 14, ImVec2(x0 + pad, y), cw - 2 * pad - 40 * S, White(0.92f), T(sliders[i].name));
+            Text(dl, F->semibold, 14, ImVec2(x1 - pad - nw, y), White(*sliders[i].v > 0 ? 0.9f : 0.4f), num);
+            if (Slider(id, ImVec2(x0 + pad, y + 20 * S), cw - 2 * pad, sliders[i].v, &act.pictureDone)) act.pictureChanged = true;
+            y += rh;
+        }
+        y += 3 * S + 10 * S;
+        if (vm.message.empty())  // a message takes the hint's room
+            y += TextWrapped(dl, F->regular, 12.5f, ImVec2(x0 + 4 * S, y), cw - 8 * S, White(0.45f), T(S_PIC_HINT)) + 16 * S;
+        // in a tall window the button stays at the bottom, as on the other page
+        const float msgH = vm.message.empty() ? 0.f : F->regular->CalcTextSizeA(12.5f * S, FLT_MAX, cw - 8 * S, vm.message.c_str()).y + 10 * S;
+        y = std::max(y, o.y + H - M - msgH - 48 * S);
+        StartStop();
+    } else {
     // ---- bottom block height (measured last frame) so the list fills the rest
     ImGuiStorage* st = ImGui::GetStateStorage();
     const ImGuiID bottomId = ImGui::GetID("##bottomH");
@@ -689,13 +839,15 @@ void DrawPanel(ViewModel& vm, ViewActions& act, const ViewFonts& fonts, float sc
     {
         SectionLabel(dl, ImVec2(x0 + 4 * S, y), T(S_MULT));
         y += 20 * S;
-        const char* const labels[] = {"2x", "3x", "4x", "6x", T(S_AUTO)};
-        static const int values[] = {kViewX2, kViewX3, kViewX4, kViewX6, kViewAuto};
-        if (Segmented("##mode", ImVec2(x0, y), cw, &vm.mode, labels, values, 5, !vm.running)) act.settingsChanged = true;
+        const char* const labels[] = {T(S_OFF), "2x", "3x", "4x", "6x", T(S_AUTO)};
+        static const int values[] = {kViewOff, kViewX2, kViewX3, kViewX4, kViewX6, kViewAuto};
+        if (Segmented("##mode", ImVec2(x0, y), cw, &vm.mode, labels, values, 6, !vm.running)) act.settingsChanged = true;
         y += 36 * S + 10 * S;
         char hint[600];
         if (vm.running)
             snprintf(hint, sizeof hint, "%s", T(S_HINT_RUNNING));
+        else if (vm.mode == kViewOff)
+            snprintf(hint, sizeof hint, "%s", T(S_HINT_OFF));
         else if (vm.mode == kViewAuto)
             snprintf(hint, sizeof hint, T(S_HINT_AUTO), vm.hz);
         else if (vm.mode == kViewX2)
@@ -708,18 +860,7 @@ void DrawPanel(ViewModel& vm, ViewActions& act, const ViewFonts& fonts, float sc
         }
         y += TextWrapped(dl, F->regular, 12.5f, ImVec2(x0 + 4 * S, y), cw - 8 * S, White(0.45f), hint) + 18 * S;
 
-        // primary action
-        if (vm.running) {
-            if (Capsule("##stop", T(S_STOP), ImVec2(x0, y), ImVec2(cw, 48 * S), 2)) act.stop = true;
-        } else {
-            const bool can = vm.selected >= 0;
-            if (Capsule("##start", can ? T(S_START) : T(S_PICK_FIRST), ImVec2(x0, y), ImVec2(cw, 48 * S), 1, can)) act.start = true;
-        }
-        y += 48 * S + 12 * S;
-        if (!vm.message.empty()) {
-            y += TextWrapped(dl, F->regular, 12.5f, ImVec2(x0 + 4 * S, y), cw - 8 * S,
-                             vm.messageError ? C(kRed, 0.95f) : White(0.5f), vm.message.c_str()) + 10 * S;
-        }
+        StartStop();
 
         // advanced
         bool open = vm.advancedOpen;
@@ -748,6 +889,7 @@ void DrawPanel(ViewModel& vm, ViewActions& act, const ViewFonts& fonts, float sc
         y += ws.y + M;
     }
     st->SetFloat(bottomId, y - bottomStart);
+    }
 
     // let the content scroll if the window is too short
     ImGui::SetCursorScreenPos(ImVec2(o.x, y));

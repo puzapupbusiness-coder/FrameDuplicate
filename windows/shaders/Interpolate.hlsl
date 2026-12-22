@@ -186,6 +186,12 @@ void MedianCS(uint3 id : SV_DispatchThreadID) {
     QuadVecOut[id.xy] = float4(r, 0);
 }
 
+// The same test for the finished picture, in output pixels. With the half internal pixel of Outside() the
+// outermost rows and columns of the picture always counted as outside.
+bool OutsidePicture(float2 q) {
+    return any(q < 0.49) || any(q > 1.0 / InvSize - 0.49);
+}
+
 float4 PSMain(float4 pos : SV_Position) : SV_Target {
     const float2 p = pos.xy;  // центр пикселя (x + 0.5, y + 0.5)
     const int3 pi = int3(p, 0);
@@ -217,14 +223,14 @@ float4 PSMain(float4 pos : SV_Position) : SV_Target {
     // behind a thick fixed border. This prevents a second, translated copy.
     const bool ha = (ma & 1) != 0, hb = (mb & 1) != 0;
     if (T >= 1) {
-        if (hb || Outside(pb/Scale) || (q.z > SingleCost && T > 1.2 && same)) return b0;
+        if (hb || OutsidePicture(pb) || (q.z > SingleCost && T > 1.2 && same)) return b0;
         return cB;
     }
     // FrameBoost 4.18: lean a little toward the nearer real frame (T 1/4 → 0.18 instead of 0.25). Two warped
     // frames never line up exactly; mixing them half and half is what looked blurry while turning.
     float wB = T < 0.5 ? 0.5 * pow(2.0 * T, 1.4) : 1.0 - 0.5 * pow(2.0 - 2.0 * T, 1.4);
     // FrameBoost: take the colour only from the side that is inside the frame
-    const bool oa = Outside(pa / Scale), ob = Outside(pb / Scale);
+    const bool oa = OutsidePicture(pa), ob = OutsidePicture(pb);
     if (fixedRegion) {
         const float3 disagree = abs(cA.rgb-cB.rgb);
         const bool agree = max(disagree.r,max(disagree.g,disagree.b)) < 0.035;

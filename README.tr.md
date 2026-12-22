@@ -1,6 +1,6 @@
 <p align="center"><img src="docs/icon.png" width="110" alt="FrameDuplicate simgesi"></p>
 <h1 align="center">FrameDuplicate</h1>
-<p align="center">Windows ve Mac'te her oyun ve pencere için kare üretimi.</p>
+<p align="center">Windows, Mac ve Android'de her oyun ve pencere için kare üretimi.</p>
 <p align="center"><a href="README.md">English</a> · <b>Türkçe</b></p>
 
 FrameDuplicate oyunun penceresini yakalar, görüntüdeki her şeyin nasıl hareket ettiğini hesaplar ve gerçek karelerin
@@ -18,6 +18,7 @@ En yeni sürüm **[Releases](../../releases/latest)** sayfasında.
 |---|---|---|
 | Windows | `FrameDuplicate-Windows.zip` | Windows 10 (2004) veya 11, 64 bit, DirectX 11 ekran kartı |
 | Mac | `FrameDuplicate-Mac.dmg` | macOS 14 veya üstü, Apple işlemci veya Intel |
+| Android | `FrameDuplicate-Android.apk` | Android 14 veya üstü, güçlü bir grafik işlemci, root gerekmez (ilk sürüm) |
 
 Programlar ücretli bir sertifikayla imzalı değil, bu yüzden iki sistem de ilk açılışta uyarı gösterir.
 
@@ -33,6 +34,13 @@ Programlar ücretli bir sertifikayla imzalı değil, bu yüzden iki sistem de il
 2. Aç. macOS engellerse **Sistem Ayarları → Gizlilik ve Güvenlik → Yine de Aç**.
 3. **Ekran Kaydı** iznini ver, sonra programı kapatıp yeniden aç.
 4. Pencereyi ve çarpanı seç, **Başlat**'a bas.
+
+### Android
+
+1. APK'yı telefonda aç ve yüklemeye izin ver.
+2. Uygulamadaki adımları izle. Dokunuşların oyuna geçmesi için erişilebilirlik izni gerekir. Düğme griyse
+   **Uygulama bilgisi → ⋮ → Kısıtlanmış ayarlara izin ver**.
+3. **Başlat**'a bas, **Tek bir uygulama**'yı ve oyununu seç.
 
 ### Güncelleme
 

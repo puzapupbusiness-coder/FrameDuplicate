@@ -11,6 +11,7 @@
 #include "render/FrameDump.h"
 #include "render/GpuDevice.h"
 #include "render/GpuProfiler.h"
+#include "render/Enhancer.h"
 #include "render/Interpolator.h"
 #include "render/OpticalFlow.h"
 #include "render/Overlay.h"
@@ -415,6 +416,7 @@ bool Session::Start(const SessionConfig& cfg, std::string* error) {
     vrr_ = cfg.vrr;
     lowLatency_ = cfg.lowLatency;
     halfRate_ = cfg.halfRate;
+    picture_ = cfg.picture.Pack();
     mirror_ = -1;
 
     std::promise<std::string> promise;
@@ -466,6 +468,7 @@ void Session::RenderThread(std::promise<std::string> initResult) {
     Overlay overlay;
     StatsOverlay statsUi;
     Interpolator interp;
+    Enhancer enhancer;
     OpticalFlow flow;
     bool flowOk = false;
     MEMORYSTATUSEX memory{sizeof(MEMORYSTATUSEX)};
@@ -519,6 +522,7 @@ void Session::RenderThread(std::promise<std::string> initResult) {
         if (!dedup.Init(captureGpu.device.Get(), captureGpu.context.Get(), w, h))
             return "Failed to create the duplicate-frame filter.";
         if (!interp.Init(gpu.device.Get())) return "Failed to create the frame generation shaders.";
+        enhancer.Init(gpu.device.Get());  // on failure: the picture without the picture-page changes
         // Оптический поток не обязателен: если не создался — промежуточный кадр будет смешиванием
         // FrameBoost 4.14: above 1600 lines (4K) the analysis runs at half size; only the final warp is full size
         // FrameBoost 4.23: on a second (integrated) GPU the analysis runs smaller: 1/4 at 4K, 1/2 at 1440p/1080p
@@ -1626,6 +1630,13 @@ void Session::RenderThread(std::promise<std::string> initResult) {
         }
         profiler.Stamp(0);
 
+        // Picture page: every picture, real or generated, is drawn into the enhancer's texture first and gets the
+        // same treatment on the way to the screen (otherwise the two kinds would flicker).
+        const PictureSettings picture = PictureSettings::Unpack(picture_.load());
+        const bool enhance = picture.On() && enhancer.Prepare(overlay.Width(), overlay.Height());
+        ID3D11RenderTargetView* const pictureRtv = enhance ? enhancer.Rtv() : overlay.BackBufferRtv();
+        ID3D11Texture2D* const pictureTexture = enhance ? enhancer.Texture() : overlay.BackBuffer();
+
         // 3б) Оптический поток для пары (один раз на пару) и 3в) сам кадр: промежуточный (по потоку,
         //     а без него — смешиванием) или копия кадра игры
         if (plan.kind == PresentKind::Generated) {
@@ -1643,10 +1654,10 @@ void Session::RenderThread(std::promise<std::string> initResult) {
                     if (haveFlow)
                         interp.Interpolate(ctx, ring.Srv(A.slot), ring.Srv(B.slot), flow.Flow(0), flow.Flow(1),
                                            flow.Luma(pyrA), flow.Luma(pyrB), flow.CutState(), flow.HudMask(),
-                                           flow.GridWidth(), flow.GridHeight(), plan.t, overlay.BackBufferRtv(),
+                                           flow.GridWidth(), flow.GridHeight(), plan.t, pictureRtv,
                                            overlay.Width(), overlay.Height());
                     else
-                        interp.Blend(ctx, ring.Srv(A.slot), ring.Srv(B.slot), plan.t, overlay.BackBufferRtv(),
+                        interp.Blend(ctx, ring.Srv(A.slot), ring.Srv(B.slot), plan.t, pictureRtv,
                                      overlay.Width(), overlay.Height());
                     ring.EndRead(B.slot);
                     rendered = true;
@@ -1664,13 +1675,14 @@ void Session::RenderThread(std::promise<std::string> initResult) {
         if (!rendered) {
             const HeldFrame& B = hist[plan.b];
             if (ring.BeginRead(B.slot)) {
-                ctx->CopySubresourceRegion(overlay.BackBuffer(), 0, 0, 0, 0, ring.Texture(B.slot), 0, nullptr);
+                ctx->CopySubresourceRegion(pictureTexture, 0, 0, 0, 0, ring.Texture(B.slot), 0, nullptr);
                 ring.EndRead(B.slot);
             } else {
                 const float black[4] = {0, 0, 0, 1};
-                ctx->ClearRenderTargetView(overlay.BackBufferRtv(), black);
+                ctx->ClearRenderTargetView(pictureRtv, black);
             }
         }
+        if (enhance) enhancer.Draw(ctx, picture, overlay.BackBufferRtv());
         profiler.Stamp(2);
 
         // Диагностика --diag-dump: один промежуточный кадр и оба его соседа — в PNG

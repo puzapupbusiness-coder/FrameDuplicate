@@ -2,6 +2,8 @@
 // The host (Panel.cpp on Windows, tools/preview on Linux) fills ViewModel, calls DrawPanel,
 // then applies the requested actions.
 #pragma once
+#include "render/PictureSettings.h"
+
 #include <imgui.h>
 #include <string>
 #include <vector>
@@ -12,7 +14,7 @@ struct ViewWindow {
     bool minimized = false;
 };
 
-enum ViewMode : int { kViewAuto = 4, kViewX2 = 2, kViewX3 = 3, kViewX4 = 5, kViewX6 = 6 };
+enum ViewMode : int { kViewOff = 1, kViewAuto = 4, kViewX2 = 2, kViewX3 = 3, kViewX4 = 5, kViewX6 = 6 };
 
 struct ViewModel {
     // window picker
@@ -30,6 +32,8 @@ struct ViewModel {
     bool smart = true, lowLatency = false, halfRate = false, protectFps = false, showStats = false, vrr = false, samples = false, forceRun = false;
     bool testScene = false;
     bool advancedOpen = false;
+    int page = 0;  // 0 frame generation, 1 picture
+    PictureSettings picture;
     // FrameBoost 1.x leftovers
     std::vector<std::string> legacyNames;
     std::string legacyMsg;
@@ -60,6 +64,7 @@ struct ViewActions {
     bool checkUpdate = false, installUpdate = false, openWebsite = false;
     bool toggleTestScene = false;
     bool settingsChanged = false;
+    bool pictureChanged = false, pictureDone = false;  // done: a preset was picked or a slider let go
     bool languageChanged = false;
 };
 

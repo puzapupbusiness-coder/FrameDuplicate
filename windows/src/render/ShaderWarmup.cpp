@@ -4,6 +4,7 @@
 #include "shaders/Blend_PSMain.h"
 #include "shaders/Blend_VSMain.h"
 #include "shaders/DuplicateCheck_CSMain.h"
+#include "shaders/Enhance_PSMain.h"
 #include "shaders/FlowMedian_CSMain.h"
 #include "shaders/FlowSearch_CSMain.h"
 #include "shaders/FlowUpsample_CSMain.h"
@@ -25,6 +26,7 @@ void WarmUpShaders() {
         &g_Blend_PSMain_desc,
         &g_Blend_VSMain_desc,
         &g_DuplicateCheck_CSMain_desc,
+        &g_Enhance_PSMain_desc,
         &g_FlowMedian_CSMain_desc,
         &g_FlowSearch_CSMain_desc,
         &g_FlowUpsample_CSMain_desc,

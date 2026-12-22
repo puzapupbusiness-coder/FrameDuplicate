@@ -98,7 +98,7 @@ struct Release: Equatable, Sendable {
         }
     }
 
-    private static func run(_ tool: String, _ arguments: String...) throws {
+    static func run(_ tool: String, _ arguments: String...) throws {
         let p = Process()
         p.executableURL = URL(fileURLWithPath: tool)
         p.arguments = arguments

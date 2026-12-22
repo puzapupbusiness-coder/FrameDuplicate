@@ -32,6 +32,7 @@ struct SessionConfig {
     int genMode = 2;             // kGenOff / kGenX2 / kGenX3 / kGenAuto (см. Settings.h)
     bool vrr = false;            // VRR: x2/x3 выводятся в точное время (Present без ожидания vblank)
     bool halfRate = false;       // Auto: every second refresh
+    PictureSettings picture;     // sharpening, colours (all zero: no extra pass)
     bool lowLatency = false;     // низкая задержка: кадр игры сразу, дальше экстраполяция (экспериментально)
     int autoDepth = 0;           // Auto: 0 — очередь кадров подбирается сама, 1/2 — задана (--auto-depth, диагностика)
     std::string modeHotkey;      // каким хоткеем переключаются режимы (для панели)
@@ -66,6 +67,7 @@ public:
     void SetVrr(bool on) { vrr_ = on; }
     void SetLowLatency(bool on) { lowLatency_ = on; }
     void SetHalfRate(bool on) { halfRate_ = on; }
+    void SetPicture(const PictureSettings& p) { picture_ = p.Pack(); }
     void SetGpuPriority(int level);
     void SetForceRun(bool v) { forceRun_ = v; }  // FrameBoost 4.29  // приоритет на видеокарте — на лету
     // Загрузка видеокарты, % (меряет главный поток по счётчикам Windows): всего, игрой и нами
@@ -92,6 +94,7 @@ private:
     std::atomic<bool> vrr_{false};
     std::atomic<bool> lowLatency_{false};
     std::atomic<bool> halfRate_{false};
+    std::atomic<uint32_t> picture_{0};
     std::atomic<int> gpuPriority_{2};
     LUID adapterLuid_{};
 

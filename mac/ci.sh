@@ -1,7 +1,7 @@
 #!/bin/bash
 # Builds the Mac version on GitHub and checks it on that Mac
 cd "$(dirname "$0")"
-note() { cat "$3"; echo "::$1 title=$2::$(tail -c 3500 "$3" | sed 's/%/%25/g' | awk '{printf "%s%%0A",$0}')"; }
+note() { cat "$3"; echo "::$1 title=$2::$(tail -c 6000 "$3" | sed 's/%/%25/g' | awk '{printf "%s%%0A",$0}')"; }
 bash build.sh > /tmp/build.log 2>&1 || { note error build /tmp/build.log; exit 1; }
 mkdir -p /tmp/check ../dist
 # Plays GitHub for the update check: the DMG made above is the new version, a copy of the app with number 4.0 the old one

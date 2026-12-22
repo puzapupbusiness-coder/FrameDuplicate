@@ -1,5 +1,32 @@
 # Changes
 
+## 4.39
+
+This release holds three versions: 4.37, 4.38 and 4.39.
+
+### 4.39: Android and the Picture page
+- **New: Android**, without root, for Android 14 or newer. This is a first version: it has not been tried on a real
+  phone yet, so expect rough edges. It updates itself inside the app like the others.
+- **New page: Picture Enhancement**, on Windows, Mac and Android. Sharpening, vibrance, contrast and brighter dark
+  areas, with the presets Sharp, Vivid and Dark scenes. It also works with frame generation switched off.
+
+### 4.38: old versions
+- FrameDuplicate finds older copies of itself and of FrameBoost and offers to remove them. On Windows they go to the
+  Recycle Bin, on a Mac to the Trash. Newer copies and the running one are never touched.
+
+### 4.37: better pictures in between
+- When the light changes (an explosion, a lamp, walking out of a cave) the motion search now follows the shapes and
+  not the brightness. On our test scenes that is 2 to 3 dB closer to the real picture.
+- Scene changes are recognised more reliably.
+- Mac and Android: sharper result where the picture is analysed at a smaller size.
+- **Auto at half rate**: every second refresh of the display, for less work on the graphics card.
+
+We looked at how AMD FSR 3 and AFMF, Lossless Scaling and LSFG-Android work. The sharpening follows the idea of AMD's
+CAS. AMD's way of handling hidden areas was tried too, but made our pictures no better, so it is not used. No code
+was copied from any of them.
+
+**On a Mac**, macOS asks for the Screen Recording permission again after the update.
+
 ## 4.36
 
 **Updates inside the app, on Windows and Mac**
