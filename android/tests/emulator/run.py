@@ -150,6 +150,10 @@ def test_session():
     tap("Start")
     time.sleep(1)
     picture("Android's question")
+    if not find("(Share )?(one|a single) app"):         # another choice is set: open the list and take ours
+        tap("(Share )?(your )?entire screen", 5)
+        tap("(Share )?(one|a single) app", 5)
+        picture("Android's question, one app")
     if not tap(r"Start( now)?|Next|Share screen|Continue", 15):
         return ok("Android's question can be answered", False)
     if not ok("the game can be picked", tap("Test Game", 25)):
