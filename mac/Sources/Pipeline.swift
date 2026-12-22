@@ -25,6 +25,7 @@ struct WarpParams {
     var t: Float = 0
     var singleCost: Float = 1.3
     var cell: Float = 2
+    var cameraScale: Float = 8
 }
 
 struct PipelineError: Error { let text: String }
@@ -511,6 +512,7 @@ final class Pipeline {
         let cells = (w: p.vectors.width, h: p.vectors.height)
         run(cb, "selectCS", [a[0], b[0], p.ab[0], p.ba[0], p.pin, p.rough], cells) { e in
             e.setBytes(&W, length: MemoryLayout<WarpParams>.stride, index: 0)
+            e.setBuffer(stats, offset: 16, index: 1)
         }
         run(cb, "medianCS", [a[0], b[0], p.rough, p.vectors], cells) { e in
             e.setBytes(&W, length: MemoryLayout<WarpParams>.stride, index: 0)
@@ -525,6 +527,7 @@ final class Pipeline {
         W.gridSize = SIMD2(Float(g.w), Float(g.h))
         W.scale = s.scale
         W.singleCost = profile.singleCost
+        W.cameraScale = Float(1 << min(3, s.levels.count - 1))
         return W
     }
 

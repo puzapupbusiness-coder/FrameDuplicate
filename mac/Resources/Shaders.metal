@@ -48,6 +48,7 @@ struct WarpParams {
     float t;
     float singleCost;  // no good match above this: use one frame, not a double image
     float cell;        // analysis pixels per vector cell
+    float cameraScale; // camera shift on the search level -> analysis pixels
 };
 
 struct Stats {
@@ -425,6 +426,8 @@ static void tryVector(texture2d<float, access::sample> a, texture2d<float, acces
     if (c < best.cost) { best.v = v; best.cost = c; }
 }
 
+constant float BORDER = 0.1f;    // cost of a border vector taken from further inside
+
 kernel void selectCS(texture2d<float, access::sample> lumaA [[texture(0)]],
                      texture2d<float, access::sample> lumaB [[texture(1)]],
                      texture2d<float, access::sample> flowAB [[texture(2)]],
@@ -432,6 +435,7 @@ kernel void selectCS(texture2d<float, access::sample> lumaA [[texture(0)]],
                      texture2d<uint, access::read> pin [[texture(4)]],
                      texture2d<float, access::write> out [[texture(5)]],
                      constant WarpParams& P [[buffer(0)]],
+                     constant uint& camera [[buffer(1)]],
                      uint2 id [[thread_position_in_grid]]) {
     if (id.x >= out.get_width() || id.y >= out.get_height()) return;
     const float2 p = (float2(id) + 0.5f) * P.cell;
@@ -455,6 +459,23 @@ kernel void selectCS(texture2d<float, access::sample> lumaA [[texture(0)]],
                 tryVector(lumaA, lumaB, pin, p, flowAB.sample(smp, uv, level(0)).xy, P.inSize, best);
                 tryVector(lumaA, lumaB, pin, p, -flowBA.sample(smp, uv, level(0)).xy, P.inSize, best);
             }
+    }
+    // A fast turn: near the border one frame no longer shows this place, so nothing there can be matched and the
+    // best match is a chance hit. Use the motion found further inside, where both frames still show the picture.
+    if (best.cost > 0.03f && camera != 0xFFFFFFFFu) {
+        const uint g = camera & 0x1FFFu;
+        const float2 turn = abs(float2(float(int(g % 97u) - GX), float(int(g / 97u) - GY))) * P.cameraScale;
+        const float2 margin = min(turn + 1.5f * float(BS), P.inSize * 0.5f);
+        const float2 q = clamp(p, margin, P.inSize - margin);
+        if (max(turn.x, turn.y) > 4.0f && (q.x != p.x || q.y != p.y)) {
+            const float2 uv = (floor(q / float(BS)) + 0.5f) / P.gridSize;
+            for (int k = 0; k < 2; ++k) {
+                const float2 v = k == 0 ? flowAB.sample(smp, uv, level(0)).xy : -flowBA.sample(smp, uv, level(0)).xy;
+                const bool oa = outside(p - 0.5f * v, P.inSize), ob = outside(p + 0.5f * v, P.inSize);
+                if (oa != ob && best.cost > BORDER) { best.v = v; best.cost = BORDER; }
+                else if (!oa && !ob) tryVector(lumaA, lumaB, pin, p, v, P.inSize, best);
+            }
+        }
     }
     out.write(float4(best.v.x, best.v.y, min(best.cost, 100.0f), 0.0f), id);
 }
