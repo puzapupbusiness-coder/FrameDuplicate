@@ -15,7 +15,10 @@ PLATFORM="${FD_PLATFORM:-build/android-34.jar}"
 SUM=6be2218c6a53fe3c57bc22ebdc723edcb7270a8a6f187545708aa5c0ed813977
 mkdir -p build
 if ! echo "$SUM  $PLATFORM" | sha256sum -c --quiet 2>/dev/null; then
-  curl -sSfL --retry 3 -o "$PLATFORM" https://repo1.maven.org/maven2/org/robolectric/android-all/14-robolectric-10818077/android-all-14-robolectric-10818077.jar
+  F=org/robolectric/android-all/14-robolectric-10818077/android-all-14-robolectric-10818077.jar
+  # Google's mirror of the same files first: Maven Central turns busy build machines away. The checksum decides.
+  curl -sSfL --retry 3 -o "$PLATFORM" https://maven-central.storage-download.googleapis.com/maven2/$F ||
+    curl -sSfL --retry 5 --retry-delay 10 -o "$PLATFORM" https://repo1.maven.org/maven2/$F
   echo "$SUM  $PLATFORM" | sha256sum -c --quiet
 fi
 
