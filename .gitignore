@@ -1,0 +1,8 @@
+build/
+out/
+*.dmg
+*.exe
+*.raw
+.DS_Store
+logs/
+settings.json

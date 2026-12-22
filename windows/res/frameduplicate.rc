@@ -1,0 +1,26 @@
+#include <windows.h>
+1 ICON "app.ico"
+1 RT_MANIFEST "app.manifest"
+101 RCDATA "fonts/Inter-Regular.ttf"
+102 RCDATA "fonts/Inter-Medium.ttf"
+103 RCDATA "fonts/Inter-SemiBold.ttf"
+104 RCDATA "fonts/Inter-Bold.ttf"
+VS_VERSION_INFO VERSIONINFO
+FILEVERSION 4,35,0,0
+PRODUCTVERSION 4,35,0,0
+BEGIN
+  BLOCK "StringFileInfo"
+  BEGIN
+    BLOCK "040904B0"
+    BEGIN
+      VALUE "FileDescription", "FrameDuplicate - frame generation for any window"
+      VALUE "ProductName", "FrameDuplicate"
+      VALUE "FileVersion", "4.35.0"
+      VALUE "LegalCopyright", "MIT. Based on ElmujaFGen (MIT). Uses Dear ImGui, nlohmann/json, Inter font (OFL)"
+    END
+  END
+  BLOCK "VarFileInfo"
+  BEGIN
+    VALUE "Translation", 0x0409, 1200
+  END
+END

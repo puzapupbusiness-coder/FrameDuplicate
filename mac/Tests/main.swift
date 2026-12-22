@@ -1,0 +1,133 @@
+// Automatic check on a real Mac: picture quality, fixed screen elements, drawing thread.
+import AppKit
+import CoreVideo
+import Metal
+import QuartzCore
+
+let W = 1280, H = 720
+var failed = false
+func check(_ ok: Bool, _ text: String) {
+    print(ok ? "ok   " : "FAIL ", text)
+    if !ok { failed = true }
+}
+
+// A soft random pattern that moves, with a fixed panel and a crosshair on top
+let world: [UInt8] = {
+    let w = 2600, h = 800
+    var seed: UInt32 = 7
+    var v = (0..<(w * h)).map { _ -> Float in
+        seed = seed &* 1664525 &+ 1013904223
+        return Float(seed >> 24)
+    }
+    for _ in 0..<3 {
+        var o = v
+        for y in 2..<(h - 2) { for x in 2..<(w - 2) {
+            var s: Float = 0
+            for j in -2...2 { for i in -2...2 { s += v[(y + j) * w + x + i] } }
+            o[y * w + x] = s / 25
+        } }
+        v = o
+    }
+    return v.map { UInt8(min(max(($0 - 127) * 6 + 127, 0), 255)) }
+}()
+func isHud(_ x: Int, _ y: Int) -> Bool {
+    (x >= 440 && x < 840 && y >= 660 && y < 704) || (abs(x - 640) < 2 && abs(y - 360) < 10) || (abs(y - 360) < 2 && abs(x - 640) < 10)
+}
+func pixel(_ x: Int, _ y: Int, _ shift: Int) -> UInt8 {
+    if y >= 660 && y < 704 && x >= 440 && x < 840 { return ((x - 440) / 20 + (y - 660) / 11) % 2 == 0 ? 230 : 30 }
+    if isHud(x, y) { return 255 }
+    return world[(y + 40) * 2600 + x + shift]
+}
+func picture(_ shift: Int) -> CVPixelBuffer {
+    var b: CVPixelBuffer?
+    let a = [kCVPixelBufferIOSurfacePropertiesKey as String: [String: Any](), kCVPixelBufferMetalCompatibilityKey as String: true] as [String: Any]
+    CVPixelBufferCreate(nil, W, H, kCVPixelFormatType_32BGRA, a as CFDictionary, &b)
+    CVPixelBufferLockBaseAddress(b!, [])
+    let p = CVPixelBufferGetBaseAddress(b!)!.assumingMemoryBound(to: UInt8.self), row = CVPixelBufferGetBytesPerRow(b!)
+    for y in 0..<H { for x in 0..<W {
+        let v = pixel(x, y, shift), q = p + y * row + x * 4
+        q[0] = v; q[1] = v; q[2] = v; q[3] = 255
+    } }
+    CVPixelBufferUnlockBaseAddress(b!, [])
+    return b!
+}
+
+let source = try String(contentsOfFile: CommandLine.arguments[1], encoding: .utf8)
+let pipeline = try Pipeline(shaderSource: source, pixelFormat: .bgra8Unorm)
+print("GPU:", pipeline.device.name)
+
+func quality(_ out: MTLTexture, _ shift: Int) -> (world: Double, hud: Double) {
+    var d = [UInt8](repeating: 0, count: W * H * 4)
+    out.getBytes(&d, bytesPerRow: W * 4, from: MTLRegionMake2D(0, 0, W, H), mipmapLevel: 0)
+    var e = [0.0, 0.0], n = [0.0, 0.0]
+    for y in 0..<H { for x in 0..<W {
+        let k = isHud(x, y) ? 1 : 0, v = Double(d[(y * W + x) * 4]) - Double(pixel(x, y, shift))
+        e[k] += v * v
+        n[k] += 1
+    } }
+    func db(_ k: Int) -> Double { 10 * log10(255 * 255 / (e[k] / n[k] + 1e-6)) }
+    return (db(0), db(1))
+}
+let desc = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: W, height: H, mipmapped: false)
+desc.usage = [.renderTarget, .shaderRead]
+desc.storageMode = .shared
+let out = pipeline.device.makeTexture(descriptor: desc)!
+
+for (speed, step) in [(12, 3), (60, 3), (12, 1), (12, 2)] {
+    pipeline.reset()
+    pipeline.useStep(step)
+    for i in 0...10 {
+        if i == 7 { pipeline.useStep(step == 3 ? 3 : 3 - step) }      // the size also changes on the way
+        pipeline.submit(picture(i * speed), time: 100 + Double(i) / 60)
+        usleep(60000)
+    }
+    check(pipeline.drawMiddle(into: out), "picture drawn")
+    let q = quality(out, 10 * speed - speed / 2)
+    print(String(format: "     speed %d size %d: world %.1f dB, fixed elements %.1f dB", speed, step, q.world, q.hud))
+    check(q.world > 28 && q.hud > 28, "quality")
+}
+
+// The real overlay window with the real drawing thread, fed like a 40 FPS game that sometimes hitches
+let frames = (0..<30).map { picture($0 * 12) }
+MainActor.assumeIsolated {
+    _ = NSApplication.shared
+    let view = OverlayView(device: pipeline.device)
+    let window = OverlayWindow(view: view)
+    window.setFrame(NSRect(x: 0, y: 0, width: 640, height: 360), display: false)
+    view.arrange(points: CGSize(width: 640, height: 360), scale: 2, pixels: CGSize(width: W, height: H))
+    window.orderFrontRegardless()
+    pipeline.reset()
+    let r = Renderer(pipeline: pipeline, layer: view.metal, multiplier: 0) { t in
+        view.displayLink(target: t, selector: #selector(Renderer.tick(_:)))
+    }
+    r.show(true)
+    Thread.detachNewThread {
+        for i in 0..<200 {
+            pipeline.submit(frames[i % 30], time: CACurrentMediaTime())
+            usleep(i % 40 == 39 ? 80000 : 25000)
+        }
+    }
+    RunLoop.main.run(until: Date().addingTimeInterval(1))
+    _ = pipeline.stats()
+    let first = r.refreshes
+    RunLoop.main.run(until: Date().addingTimeInterval(3))
+    let s = pipeline.stats()
+    print(String(format: "     refreshes/s %d, game %.0f FPS, on screen %.0f FPS, analysis height %d", (r.refreshes - first) / 3, s.gameFPS, s.outputFPS, s.analysisHeight))
+    check(r.refreshes - first > 60, "drawing thread runs")
+    check(s.outputFPS > s.gameFPS * 1.2, "more pictures than the game")
+    r.end()
+    RunLoop.main.run(until: Date().addingTimeInterval(0.5))
+    let after = r.refreshes
+    RunLoop.main.run(until: Date().addingTimeInterval(0.5))
+    check(r.refreshes == after, "drawing thread ends")
+}
+
+// Auto steps aside only when the game is as fast as the display, and comes back
+var aside = Aside()
+for i in 0..<10 { aside.update(auto: true, gameFPS: 60, displayFPS: 60, now: Double(i)) }
+check(aside.active, "steps aside at display speed")
+for i in 10..<14 { aside.update(auto: true, gameFPS: 40, displayFPS: 60, now: Double(i)) }
+check(!aside.active, "comes back when the game slows down")
+for i in 0..<10 { aside.update(auto: false, gameFPS: 60, displayFPS: 60, now: Double(i)) }
+check(!aside.active, "never steps aside with a chosen multiplier")
+exit(failed ? 1 : 0)

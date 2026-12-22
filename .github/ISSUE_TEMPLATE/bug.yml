@@ -1,0 +1,24 @@
+name: Problem
+description: Something does not work or looks wrong
+labels: [bug]
+body:
+  - type: dropdown
+    id: system
+    attributes: { label: System, options: [Windows, Mac] }
+    validations: { required: true }
+  - type: input
+    id: version
+    attributes: { label: FrameDuplicate version }
+    validations: { required: true }
+  - type: input
+    id: gpu
+    attributes: { label: Computer and graphics card }
+    validations: { required: true }
+  - type: input
+    id: game
+    attributes: { label: "Game, its FPS, and the multiplier", placeholder: "Minecraft, 40 FPS, 2x" }
+    validations: { required: true }
+  - type: textarea
+    id: what
+    attributes: { label: "What happens?" }
+    validations: { required: true }
